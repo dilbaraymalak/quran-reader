@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, timestamp, index, bigint } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, timestamp, index, bigint, integer, boolean } from "drizzle-orm/pg-core";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // SYSTEM TABLE — managed by the scaffold. The Agent MUST NOT redefine or drop
@@ -57,17 +57,37 @@ export const files = pgTable(
 // pattern: FK to users.id, timestamps, an index on the owner column. Replace
 // with the app's real domain, then `pnpm db:generate` to emit a migration.
 // ─────────────────────────────────────────────────────────────────────────────
-export const items = pgTable(
-  "items",
+// ─────────────────────────────────────────────────────────────────────────────
+// Reader preferences — one row per account, so a reader's settings follow them
+// across devices. Signed-out visitors never touch this table; the reader keeps
+// their settings in localStorage exactly as the original single-file page did.
+//
+// Font sizes are stored in HUNDREDTHS OF A REM (205 = 2.05rem) because that is
+// exactly what the reader's own stepper manipulates. An integer of rem/100 is
+// lossless, whereas a px integer would round 1.22rem to 20px and quietly drift
+// the reader's typography on every login.
+// ─────────────────────────────────────────────────────────────────────────────
+export const userPreferences = pgTable(
+  "user_preferences",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    ownerId: uuid("owner_id")
+    // UNIQUE: one preferences row per account. `onConflictDoUpdate` on this
+    // column is what makes the save idempotent under concurrent writes.
+    userId: uuid("user_id")
       .notNull()
+      .unique()
       .references(() => users.id, { onDelete: "cascade" }),
-    title: text("title").notNull(),
-    notes: text("notes"),
-    coverUrl: text("cover_url"), // e.g. an /app-storage/... key (DESIGN §5.6)
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    theme: text("theme").notNull().default("light"), // 'light' | 'dark'
+    arabicSize: integer("arabic_size").notNull().default(205), // rem × 100
+    urduSize: integer("urdu_size").notNull().default(122),
+    pashtoSize: integer("pashto_size").notNull().default(116),
+    pashtoVisible: boolean("pashto_visible").notNull().default(false),
+    reciter: text("reciter").notNull().default("Alafasy_128kbps"),
+    pauseSeconds: integer("pause_seconds").notNull().default(2),
+    // Continue-reading position; null until the reader has scrolled anything.
+    continueSurah: integer("continue_surah"), // 1–114
+    continueVerse: integer("continue_verse"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("items_owner_idx").on(t.ownerId)],
+  (t) => [index("user_preferences_user_idx").on(t.userId)],
 );

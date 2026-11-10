@@ -6,6 +6,7 @@ import { AuthProvider } from "./_core/useAuth";
 import { ErrorBoundary } from "./_core/ErrorBoundary";
 import App from "./App";
 import "./index.css";
+import "./auth.css";
 
 function Root() {
   const [queryClient] = useState(() => new QueryClient());

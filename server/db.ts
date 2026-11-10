@@ -3,29 +3,49 @@
 // SQL/ORM here (not in routers) so procedures stay thin. Example (items) shows
 // the expected owner-scoping pattern — every query is filtered by the current
 // user so one user can't touch another's rows.
-import { and, desc, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "./_core/db";
-import { items } from "../drizzle/schema";
+import { userPreferences } from "../drizzle/schema";
 
-export async function listItemsByOwner(ownerId: string) {
-  return db.select().from(items).where(eq(items.ownerId, ownerId)).orderBy(desc(items.createdAt));
+/** The signed-in reader's saved preferences, or null if they have none yet. */
+export async function getPreferences(userId: string) {
+  const [row] = await db
+    .select()
+    .from(userPreferences)
+    .where(eq(userPreferences.userId, userId))
+    .limit(1);
+  return row ?? null;
 }
 
-export async function createItem(input: { ownerId: string; title: string; notes?: string; coverUrl?: string }) {
+/** The full preference payload the reader syncs. */
+export interface PreferencesInput {
+  theme: "light" | "dark";
+  arabicSize: number; // rem × 100
+  urduSize: number;
+  pashtoSize: number;
+  pashtoVisible: boolean;
+  reciter: string;
+  pauseSeconds: number;
+  continueSurah: number | null;
+  continueVerse: number | null;
+}
+
+/**
+ * Create or replace the caller's preference row.
+ *
+ * One statement, so it is atomic without a transaction: the UNIQUE index on
+ * `user_id` makes `onConflictDoUpdate` the idempotent upsert, and replacing
+ * every column means a save always reflects exactly what the reader last chose
+ * rather than merging with a stale row.
+ */
+export async function savePreferences(userId: string, input: PreferencesInput) {
   const [row] = await db
-    .insert(items)
-    .values({
-      ownerId: input.ownerId,
-      title: input.title,
-      notes: input.notes ?? null,
-      coverUrl: input.coverUrl ?? null,
+    .insert(userPreferences)
+    .values({ userId, ...input })
+    .onConflictDoUpdate({
+      target: userPreferences.userId,
+      set: { ...input, updatedAt: new Date() },
     })
     .returning();
   return row;
-}
-
-export async function deleteItem(id: string, ownerId: string) {
-  // Owner-scoped delete: the WHERE guarantees a user can only delete own rows.
-  await db.delete(items).where(and(eq(items.id, id), eq(items.ownerId, ownerId)));
-  return { ok: true };
 }

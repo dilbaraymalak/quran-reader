@@ -30,9 +30,8 @@ vi.mock("./_core/storage", () => ({
 }));
 
 vi.mock("./db", () => ({
-  listItemsByOwner: vi.fn(),
-  createItem: vi.fn(),
-  deleteItem: vi.fn(),
+  getPreferences: vi.fn(),
+  savePreferences: vi.fn(),
 }));
 
 const { sanitizeBasename } = await import("./routers");
@@ -163,5 +162,86 @@ describe("auth.signup", () => {
     expect((err as TRPCError).code).toBe("CONFLICT");
     expect((err as TRPCError).message).toMatch(/already registered/i);
     expect((err as TRPCError).message).not.toMatch(/insert into|Failed query|params:|\$2b\$/);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Reader preferences
+// ─────────────────────────────────────────────────────────────────────────────
+const { getPreferences, savePreferences } = await import("./db");
+
+describe("preferences", () => {
+  const signedIn = { c: {} as never, db: {} as never, user: { id: "user-1" } as never };
+
+  it("rejects an anonymous reader with UNAUTHORIZED", async () => {
+    const caller = makeCaller({ c: {} as never, db: {} as never, user: null });
+    const err = await caller.preferences.get().catch((e) => e);
+    expect(err).toBeInstanceOf(TRPCError);
+    expect((err as TRPCError).code).toBe("UNAUTHORIZED");
+  });
+
+  it("reads only the caller's own row", async () => {
+    vi.mocked(getPreferences).mockResolvedValueOnce(null as never);
+    const caller = makeCaller(signedIn);
+    await caller.preferences.get();
+    expect(getPreferences).toHaveBeenCalledWith("user-1");
+  });
+
+  it("writes the caller's own id, never one from the payload", async () => {
+    vi.mocked(savePreferences).mockResolvedValueOnce({} as never);
+    const caller = makeCaller(signedIn);
+    await caller.preferences.save({
+      theme: "dark",
+      arabicSize: 217,
+      urduSize: 130,
+      pashtoSize: 120,
+      pashtoVisible: true,
+      reciter: "Husary_128kbps",
+      pauseSeconds: 3,
+      continueSurah: 67,
+      continueVerse: 2,
+    });
+    const [userId, input] = vi.mocked(savePreferences).mock.calls.at(-1)!;
+    expect(userId).toBe("user-1");
+    expect(input.theme).toBe("dark");
+    expect(input.continueSurah).toBe(67);
+  });
+
+  // rem×100 is an INTEGER by construction. A float here would mean the
+  // conversion drifted and every login would nudge the reader's typography.
+  it("rejects a fractional font size", async () => {
+    const caller = makeCaller(signedIn);
+    const err = await caller.preferences
+      .save({
+        theme: "light",
+        arabicSize: 205.5,
+        urduSize: 122,
+        pashtoSize: 116,
+        pashtoVisible: false,
+        reciter: "Alafasy_128kbps",
+        pauseSeconds: 2,
+        continueSurah: null,
+        continueVerse: null,
+      })
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(TRPCError);
+  });
+
+  it("rejects a surah number outside 1–114", async () => {
+    const caller = makeCaller(signedIn);
+    const err = await caller.preferences
+      .save({
+        theme: "light",
+        arabicSize: 205,
+        urduSize: 122,
+        pashtoSize: 116,
+        pashtoVisible: false,
+        reciter: "Alafasy_128kbps",
+        pauseSeconds: 2,
+        continueSurah: 115,
+        continueVerse: 1,
+      })
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(TRPCError);
   });
 });

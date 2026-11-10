@@ -1,11 +1,15 @@
 import { useState, type FormEvent } from "react";
 import { Link, Redirect } from "wouter";
 import { useAuth } from "@/_core/useAuth";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import AuthLayout from "./AuthLayout";
 
+/**
+ * Sign in.
+ *
+ * Redirects declaratively on the auth state rather than navigating right after
+ * the await: the session query and this render are not the same tick, so an
+ * imperative jump can land back on this page.
+ */
 export default function Login() {
   const { login, user } = useAuth();
   const [email, setEmail] = useState("");
@@ -18,52 +22,63 @@ export default function Login() {
     setError(null);
     setBusy(true);
     try {
-      await login(email, password);
+      await login(email.trim(), password);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Login failed");
+      setError(err instanceof Error ? err.message : "سائن ان نہیں ہو سکا");
     } finally {
       setBusy(false);
     }
   }
 
-  // Declarative, not `navigate()` straight after the await. The auth query's
-  // cache update and this component's re-render are not the same tick, so an
-  // imperative jump reaches the guarded route while `user` is still null, and
-  // <Protected> bounces it right back here — the user has signed up or logged
-  // in successfully and is looking at a login form. Rendering a Redirect once
-  // `user` actually exists waits for the state to arrive.
-  if (user) return <Redirect to="/dashboard" />;
+  if (user) return <Redirect to="/" />;
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center p-6">
-      <Card>
-        <CardHeader>
-          <CardTitle>Welcome back</CardTitle>
-          <CardDescription>Log in to your account.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={onSubmit} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
-              <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
-              <Input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-            </div>
-            {error && <p className="text-sm text-destructive">{error}</p>}
-            <Button type="submit" className="w-full" disabled={busy}>
-              {busy ? "Logging in…" : "Log in"}
-            </Button>
-          </form>
-          <p className="mt-4 text-center text-sm text-muted-foreground">
-            No account?{" "}
-            <Link to="/signup" className="underline">
-              Sign up
-            </Link>
+    <AuthLayout
+      title="سائن ان"
+      subtitle="اپنے اکاؤنٹ میں داخل ہوں تاکہ آپ کی ترجیحات ہر ڈیوائس پر دستیاب ہوں۔"
+      footer={
+        <>
+          اکاؤنٹ نہیں ہے؟{" "}
+          <Link className="auth-link" to="/signup">
+            اکاؤنٹ بنائیں
+          </Link>
+        </>
+      }
+    >
+      <form className="auth-form" onSubmit={onSubmit}>
+        <label className="auth-field">
+          <span>ای میل</span>
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            autoComplete="email"
+            required
+            dir="ltr"
+            placeholder="you@example.com"
+          />
+        </label>
+        <label className="auth-field">
+          <span>پاس ورڈ</span>
+          <input
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete="current-password"
+            required
+            dir="ltr"
+            placeholder="••••••••"
+          />
+        </label>
+        {error && (
+          <p className="auth-error" role="alert">
+            {error}
           </p>
-        </CardContent>
-      </Card>
-    </main>
+        )}
+        <button className="auth-submit" type="submit" disabled={busy}>
+          {busy ? "سائن ان ہو رہا ہے…" : "سائن ان"}
+        </button>
+      </form>
+    </AuthLayout>
   );
 }

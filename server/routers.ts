@@ -49,17 +49,46 @@ const authRouter = router({
   }),
 });
 
-// Example business router (items). Every procedure is owner-scoped via ctx.user.
-const itemsRouter = router({
-  list: protectedProcedure.query(({ ctx }) => q.listItemsByOwner(ctx.user.id)),
+// Reader preferences. Every procedure is owner-scoped: a reader can only ever
+// read or write the single row belonging to their own account.
+//
+// `get` is a protected QUERY, so a signed-out visitor gets UNAUTHORIZED and the
+// reader simply falls back to localStorage — which is exactly the documented
+// behaviour for anonymous readers.
+const preferencesRouter = router({
+  get: protectedProcedure.query(({ ctx }) => q.getPreferences(ctx.user.id)),
 
-  create: protectedProcedure
-    .input(z.object({ title: z.string().min(1), notes: z.string().optional(), coverUrl: z.string().optional() }))
-    .mutation(({ ctx, input }) => q.createItem({ ownerId: ctx.user.id, ...input })),
+  save: protectedProcedure
+    .input(
+      z.object({
+        theme: z.enum(["light", "dark"]),
+        // rem × 100. Bounded to the reader's own stepper range (AR 1.4–3.2,
+        // UR/PS 0.9–1.9) with a little headroom, so a malformed client cannot
+        // store a font size that renders the page unusable.
+        arabicSize: z.number().int().min(100).max(400),
+        urduSize: z.number().int().min(60).max(300),
+        pashtoSize: z.number().int().min(60).max(300),
+        pashtoVisible: z.boolean(),
+        reciter: z.string().min(1).max(64),
+        pauseSeconds: z.number().int().min(0).max(10),
+        continueSurah: z.number().int().min(1).max(114).nullable(),
+        continueVerse: z.number().int().min(1).max(286).nullable(),
+      }),
+    )
+    .mutation(({ ctx, input }) => q.savePreferences(ctx.user.id, input)),
+});
 
-  remove: protectedProcedure
-    .input(z.object({ id: z.uuid() }))
-    .mutation(({ ctx, input }) => q.deleteItem(input.id, ctx.user.id)),
+// Public reader data. Kept as a procedure (rather than the static asset the
+// client fetches) so the corpus has a typed, cacheable server path too.
+import { SURAH_NAMES, TOTAL_VERSES, TOTAL_SURAHS } from "../shared/constants";
+
+const quranRouter = router({
+  meta: publicProcedure.query(() => ({
+    surahs: TOTAL_SURAHS,
+    verses: TOTAL_VERSES,
+    corpusPath: "/quran/corpus.json",
+    names: SURAH_NAMES,
+  })),
 });
 
 // Sanitize a caller-supplied filename down to a safe key BASENAME: take the
@@ -162,7 +191,8 @@ const filesRouter = router({
 
 export const appRouter = router({
   auth: authRouter,
-  items: itemsRouter,
+  preferences: preferencesRouter,
+  quran: quranRouter,
   files: filesRouter,
 });
 

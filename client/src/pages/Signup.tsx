@@ -1,11 +1,15 @@
 import { useState, type FormEvent } from "react";
 import { Link, Redirect } from "wouter";
 import { useAuth } from "@/_core/useAuth";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import AuthLayout from "./AuthLayout";
 
+/**
+ * Create an account.
+ *
+ * Name is optional and is not shown in the reader; email and password are the
+ * only required fields. The 8-character minimum matches the server's rule, so
+ * this check is a courtesy rather than the real boundary.
+ */
 export default function Signup() {
   const { signup, user } = useAuth();
   const [name, setName] = useState("");
@@ -17,65 +21,74 @@ export default function Signup() {
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
+    if (password.length < 8) {
+      setError("پاس ورڈ کم از کم 8 حروف کا ہونا چاہیے۔");
+      return;
+    }
     setBusy(true);
     try {
-      await signup(email, password, name || undefined);
+      await signup(email.trim(), password, name.trim() || undefined);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Signup failed");
+      setError(err instanceof Error ? err.message : "اکاؤنٹ نہیں بن سکا");
     } finally {
       setBusy(false);
     }
   }
 
-  // Declarative, not `navigate()` straight after the await. The auth query's
-  // cache update and this component's re-render are not the same tick, so an
-  // imperative jump reaches the guarded route while `user` is still null, and
-  // <Protected> bounces it right back here — the user has signed up or logged
-  // in successfully and is looking at a login form. Rendering a Redirect once
-  // `user` actually exists waits for the state to arrive.
-  if (user) return <Redirect to="/dashboard" />;
+  if (user) return <Redirect to="/" />;
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center p-6">
-      <Card>
-        <CardHeader>
-          <CardTitle>Create your account</CardTitle>
-          <CardDescription>It takes a few seconds.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={onSubmit} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="name">Name</Label>
-              <Input id="name" value={name} onChange={(e) => setName(e.target.value)} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
-              <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
-              <Input
-                id="password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                minLength={8}
-                required
-              />
-            </div>
-            {error && <p className="text-sm text-destructive">{error}</p>}
-            <Button type="submit" className="w-full" disabled={busy}>
-              {busy ? "Creating…" : "Sign up"}
-            </Button>
-          </form>
-          <p className="mt-4 text-center text-sm text-muted-foreground">
-            Already have an account?{" "}
-            <Link to="/login" className="underline">
-              Log in
-            </Link>
+    <AuthLayout
+      title="اکاؤنٹ بنائیں"
+      subtitle="اکاؤنٹ بنانے سے آپ کی ترجیحات — تھیم، فونٹ سائز، قاری، وقفہ اور پڑھنے کی جگہ — محفوظ ہو جائیں گی اور ہر ڈیوائس پر دستیاب ہوں گی۔"
+      footer={
+        <>
+          پہلے سے اکاؤنٹ ہے؟{" "}
+          <Link className="auth-link" to="/login">
+            سائن ان
+          </Link>
+        </>
+      }
+    >
+      <form className="auth-form" onSubmit={onSubmit}>
+        <label className="auth-field">
+          <span>نام (اختیاری)</span>
+          <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
+        </label>
+        <label className="auth-field">
+          <span>ای میل</span>
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            autoComplete="email"
+            required
+            dir="ltr"
+            placeholder="you@example.com"
+          />
+        </label>
+        <label className="auth-field">
+          <span>پاس ورڈ</span>
+          <input
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete="new-password"
+            minLength={8}
+            required
+            dir="ltr"
+            placeholder="کم از کم 8 حروف"
+          />
+        </label>
+        {error && (
+          <p className="auth-error" role="alert">
+            {error}
           </p>
-        </CardContent>
-      </Card>
-    </main>
+        )}
+        <button className="auth-submit" type="submit" disabled={busy}>
+          {busy ? "اکاؤنٹ بن رہا ہے…" : "اکاؤنٹ بنائیں"}
+        </button>
+      </form>
+    </AuthLayout>
   );
 }
