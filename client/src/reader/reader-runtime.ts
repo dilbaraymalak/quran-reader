@@ -1621,8 +1621,14 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
     try{ localStorage.setItem('quran-ps-on', on ? '1' : '0'); }catch(e){}
     if(!on) stopPashto();
   }
-  let psOn = false;
-  try{ psOn = localStorage.getItem('quran-ps-on') === '1'; }catch(e){}
+  /* Default ON, matching the single-file page: a first-time reader should see
+     all three languages without having to discover the toggle. Only an
+     explicit "0" (the reader turned it off) hides it. */
+  let psOn = true;
+  try{
+    const saved = localStorage.getItem('quran-ps-on');
+    if(saved !== null) psOn = saved === '1';
+  }catch(e){}
   applyPsOn(psOn);
   if(psToggle){
     psToggle.addEventListener('click', () => {
