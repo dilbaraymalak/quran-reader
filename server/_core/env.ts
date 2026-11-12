@@ -25,7 +25,7 @@ const RESERVED_ENV_KEYS = new Set([
 // WHICH column sends a user to fill the one they already filled. `isProd` is
 // exactly the distinction the settings panel draws (spec §7.1).
 const SETTINGS_HINT =
-  `Add it in Web Admin → Secrets (${isProd ? "prod" : "dev"})${isProd ? ", then click Apply to production" : ""}`;
+  `Add it in Settings → Environment variables (${isProd ? "prod" : "dev"})`;
 
 function userVar(name: string): string | undefined {
   if (RESERVED_ENV_KEYS.has(name)) {
