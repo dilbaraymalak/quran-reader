@@ -177,7 +177,7 @@ outside `atomic`.
   `index.ts` — wiring; use the primitives above, not these.
 - **env** (`server/_core/env.ts`): `env.config(name, fallback?)` and
   `env.secret(name)` read the app owner's own configuration and API keys, set in
-  the platform UI under Settings → Environment variables (dev and prod hold
+  the platform UI under Web Admin → Secrets (dev and prod hold
   SEPARATE values). Everything else on `env` is platform-owned — read
   `env.databaseUrl` / `env.jwtSecret` / `env.storage` directly, never through
   these two. Call them WHERE YOU USE THEM, not at module top level: a top-level
@@ -284,7 +284,7 @@ While accounts are off:
   "cascade"` or `"set null"` — the default leaves a dangling FK that makes the
   delete 500 with a Postgres foreign-key-violation instead of removing the row.
 - Need a new config value or API key? Write `env.secret("FOO")` in the code, then
-  **tell the user to add `FOO` under Settings → Environment variables** in your
+  **tell the user to add `FOO` under Web Admin → Secrets** in your
   reply. You can never see these values. Do NOT invent one, do NOT hard-code one,
   and do NOT write `/workspace/app/.env` — that file is rebuilt from the database
   every time the preview starts, so anything you put there is gone a second later.
