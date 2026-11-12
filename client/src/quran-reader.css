@@ -782,21 +782,27 @@ footer.page-foot b{color:var(--ink-soft);font-weight:600}
 @media print{
   /* The bottom margin is deliberately deep (22mm): the running footer lives
      inside it, so it can never overlap the Quran text. */
-  @page{ size:A4; margin:16mm 14mm 22mm; }
-
-  /* ---- running footer: page number + the surah that page belongs to ----
-     One named @page rule is generated per surah (see buildPrintPages), each
-     carrying that surah's own name in the bottom margin. Chrome resolves the
-     name from the page a box actually lands on, so the footer follows the
-     surah across page breaks. `direction:rtl` keeps the Urdu reading order
-     right-to-left; without it the digits render reversed ("3 / 1"). */
   @page{
+    size:A4; margin:16mm 14mm 22mm;
+    /* The page counter lives on the UNNAMED @page rule on purpose.
+       `counter(pages)` inside a NAMED @page rule counts only the pages of
+       that named group, so a 6-page surah printed "صفحہ 6 / 2" — the total
+       was the surah's own page count, not the document's. Declared here it
+       is the whole document's total, and the named rules below inherit it
+       while adding only the surah name. */
     @bottom-left{
       content:"صفحہ " counter(page) " / " counter(pages);
       direction:rtl; font-size:8.5pt; color:#555;
       font-family:'Noto Nastaliq Urdu',serif;
     }
   }
+
+  /* ---- running footer: the surah name, per surah ----
+     One named @page rule is generated per surah (see buildPrintPages), each
+     carrying that surah's own name in the bottom margin. Chrome resolves the
+     name from the page a box actually lands on, so the footer follows the
+     surah across page breaks. The page number itself is declared once on the
+     unnamed @page rule above, so it is not repeated here. */
 
   /* force the light, ink-friendly palette regardless of data-theme */
   html,html[data-theme="dark"]{
