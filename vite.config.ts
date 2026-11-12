@@ -77,5 +77,10 @@ export default defineConfig({
     // Client build lands in dist/public; the prod server serves it statically.
     outDir: path.resolve(import.meta.dirname, "dist/public"),
     emptyOutDir: true,
+    // Lists every file the build named by its content hash, so the prod server
+    // (server/_core/serve.ts) caches those for good and nothing else: a file
+    // from client/public keeps its name, even under assets/, and must be asked
+    // for again after a republish.
+    manifest: true,
   },
 });
