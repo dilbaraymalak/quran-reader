@@ -693,7 +693,14 @@ footer.page-foot b{color:var(--ink-soft);font-weight:600}
   .continue-bar,.search-note{margin-inline:30px}
 }
 @media(max-width:860px){
-  .shell{grid-template-columns:1fr}
+  /* The sidebar becomes a fixed overlay here, but `.shell` is
+     `position:relative; z-index:1` — that creates a stacking context, which
+     traps the sidebar's z-index:120 inside it. The scrim (z-index:110) is a
+     SIBLING of .shell, so it painted over the panel: the drawer slid in but
+     was invisible and every click landed on the scrim, closing it again.
+     Dropping the stacking context lets the fixed sidebar compete at root
+     level, where its 120 correctly beats the scrim's 110. */
+  .shell{grid-template-columns:1fr;z-index:auto}
   aside.sidebar{
     position:fixed;inset-block:0;inset-inline-start:0;width:min(88vw,340px);
     height:100vh;top:0;z-index:120;background:var(--cream);
