@@ -1,0 +1,1 @@
+ALTER TABLE "user_preferences" ALTER COLUMN "pashto_visible" SET DEFAULT false;
