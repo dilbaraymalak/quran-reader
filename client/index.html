@@ -6,6 +6,19 @@
     <meta name="color-scheme" content="light dark" />
     <title>قرآنِ کریم — اردو و پشتو ترجمہ</title>
 
+    <!-- PWA: makes the browser offer a real "Install app" prompt rather than a
+         plain shortcut. `theme_color` also tints the phone's status bar when
+         launched standalone, so it matches the reader's own header. -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#8c1c13" />
+    <meta name="application-name" content="قرآن کریم" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="قرآن کریم" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+
     <!-- The reader's two scripts. Preconnected so the fonts do not flash in
          after the first paint; the reader is unreadable without them. -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />

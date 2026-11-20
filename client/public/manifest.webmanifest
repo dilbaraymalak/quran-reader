@@ -1,0 +1,50 @@
+{
+  "id": "/",
+  "name": "قرآنِ کریم — اردو و پشتو ترجمہ",
+  "short_name": "قرآن کریم",
+  "description": "مکمل قرآنِ کریم: عربی متن، آسان اردو ترجمہ اور پشتو ترجمہ — تلاش، آڈیو اور پرنٹ کے ساتھ۔",
+  "lang": "ur",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "theme_color": "#8c1c13",
+  "background_color": "#fbf8f1",
+  "categories": ["books", "education", "reference"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "سورۃ الملک",
+      "short_name": "الملک",
+      "url": "/?surah=67",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "سورۃ یٰسین",
+      "short_name": "یٰسین",
+      "url": "/?surah=36",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}

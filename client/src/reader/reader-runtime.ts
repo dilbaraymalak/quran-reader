@@ -131,6 +131,7 @@ const READER_BODY = `
       </div>
     </div>
   </div>
+  <div class="pwa-wrap" id="pwaWrap"></div>
   <div class="acct-wrap" id="acctWrap"></div>
 </header>
 
@@ -2006,5 +2007,15 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
   // mark first link active
   const first = document.querySelector('.surah-link');
   if(first) first.classList.add('active');
+
+  /* A manifest shortcut (or any link) may name a surah: /?surah=67.
+     Honoured after the first paint so the target's body can be measured. */
+  try {
+    const want = parseInt(new URLSearchParams(location.search).get('surah') || '', 10);
+    if(want >= 1 && want <= 114){
+      const link = document.querySelector('.surah-link[data-target="surah-' + want + '"]');
+      if(link) setTimeout(() => goTo(link.dataset.target), 60);
+    }
+  } catch {}
 
 }

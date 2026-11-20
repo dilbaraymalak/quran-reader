@@ -1,0 +1,138 @@
+/* PWA chrome: the install button and the offline badge, mounted into the
+   reader's own top bar. Inherits the reader's CSS variables so it can never
+   drift from the page's palette, and is hidden in print like all other chrome. */
+
+.pwa-wrap {
+  display: flex;
+  align-items: center;
+  margin-inline-start: 2px;
+}
+
+.pwa {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: "Noto Nastaliq Urdu", "Amiri", serif;
+  white-space: nowrap;
+}
+
+/* ---- offline badge ------------------------------------------------------ */
+.pwa-offline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line, #d8cebd);
+  background: var(--accent-soft, rgba(140, 28, 19, 0.07));
+  color: var(--accent, #8c1c13);
+  font-size: 0.66rem;
+  line-height: 1.9;
+}
+
+.pwa-offline-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent, #8c1c13);
+  flex: none;
+}
+
+/* ---- install button ----------------------------------------------------- */
+.pwa-install-wrap {
+  position: relative;
+}
+
+.pwa-install {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line, #d8cebd);
+  background: transparent;
+  color: var(--ink, #2c2721);
+  font-family: inherit;
+  font-size: 0.68rem;
+  line-height: 1.9;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+
+.pwa-install:hover {
+  border-color: var(--accent, #8c1c13);
+  color: var(--accent, #8c1c13);
+  background: var(--accent-soft, rgba(140, 28, 19, 0.07));
+}
+
+.pwa-install svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+
+/* ---- iOS instructions popover ------------------------------------------- */
+.pwa-hint {
+  position: absolute;
+  top: calc(100% + 8px);
+  inset-inline-end: 0;
+  z-index: 45;
+  width: 250px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line, #d8cebd);
+  background: var(--card, #fff);
+  box-shadow: 0 12px 34px rgba(44, 39, 33, 0.16);
+  text-align: start;
+  white-space: normal;
+}
+
+.pwa-hint b {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 0.76rem;
+  color: var(--ink, #2c2721);
+}
+
+.pwa-hint p {
+  margin: 0 0 10px;
+  font-size: 0.68rem;
+  line-height: 2;
+  color: var(--ink-soft, #6b6157);
+}
+
+.pwa-hint-close {
+  width: 100%;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line, #d8cebd);
+  background: var(--bg, #fbf8f1);
+  color: var(--accent, #8c1c13);
+  font-family: inherit;
+  font-size: 0.7rem;
+  line-height: 1.9;
+  cursor: pointer;
+}
+
+.pwa-hint-close:hover {
+  background: var(--accent-soft, rgba(140, 28, 19, 0.07));
+}
+
+/* On narrow screens the label would crowd the top bar; the icon carries it. */
+@media (max-width: 720px) {
+  .pwa-install span { display: none; }
+  .pwa-install { padding: 4px 7px; }
+  .pwa-offline { font-size: 0.62rem; padding: 2px 6px; }
+}
+
+/* Never print the app chrome. */
+@media print {
+  .pwa, .pwa-wrap {
+    display: none !important;
+  }
+}

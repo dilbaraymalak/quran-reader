@@ -12,6 +12,7 @@
 import { useEffect, useRef, useState } from "react";
 import "../quran-reader.css";
 import "../reader/reader-shell.css";
+import "../reader/pwa.css";
 import { mountReader, type Corpus } from "../reader/reader-runtime";
 import {
   installLocalStorageHook,
@@ -21,6 +22,8 @@ import {
 } from "@/lib/preferences";
 import { useAuth } from "@/_core/useAuth";
 import AccountChip from "@/components/AccountChip";
+import InstallButton from "@/components/InstallButton";
+import { warmCorpusCache } from "@/lib/pwa";
 
 /**
  * Load the Quran corpus.
@@ -70,7 +73,7 @@ export default function Reader() {
   const mountRef = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState("");
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
 
   // Only fetch the account's row once we know someone is signed in.
   const remote = useRemotePreferences(!!user);
@@ -78,9 +81,15 @@ export default function Reader() {
   const pushRef = useRef(push);
   pushRef.current = push;
 
-  // Wait for the account's row to settle before mounting, so the reader never
-  // boots with stale local settings and then visibly re-renders.
-  const readyToBoot = !user || !remote.isLoading;
+  // Wait for BOTH the session and the account's row to settle before mounting.
+  //
+  // Waiting only on `remote` is not enough: on a fresh load `user` is still
+  // null while auth.me is in flight, so `!user` made this true immediately and
+  // the reader mounted with empty localStorage — rendering the defaults — and
+  // then the account's row arrived and was seeded too late to be read. The
+  // reader boots once and never re-reads, so the synced settings were silently
+  // ignored on every new device. Gating on authLoading closes that race.
+  const readyToBoot = !authLoading && (!user || !remote.isLoading);
 
   useEffect(() => {
     if (!readyToBoot) return;
@@ -115,6 +124,9 @@ export default function Reader() {
         mountReader(corpus, root);
         if (cancelled) return;
         setStatus("ready");
+        // The corpus is in memory now; ask the worker to keep a copy so the
+        // next visit — and any offline visit — opens without a download.
+        warmCorpusCache();
       } catch (e) {
         if (cancelled) return;
         setError(e instanceof Error ? e.message : String(e));
@@ -128,7 +140,7 @@ export default function Reader() {
     // Boot exactly once per signed-in identity. `remote.data` is read inside but
     // deliberately not a dependency: a later refetch must not re-mount the reader.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [readyToBoot, user?.id]);
+  }, [readyToBoot, user?.id, authLoading]);
 
   // Push every preference the reader saves. Installed for the life of the page.
   useEffect(() => {
@@ -162,6 +174,7 @@ export default function Reader() {
         </div>
       )}
 
+      {status === "ready" && <InstallButton />}
       {status === "ready" && <AccountChip />}
     </div>
   );
