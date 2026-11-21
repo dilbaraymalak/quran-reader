@@ -62,7 +62,7 @@ html[data-theme="dark"]{
   --shadow-lg:0 2px 4px rgba(0,0,0,.35),0 24px 60px -24px rgba(0,0,0,.75);
 }
 *{box-sizing:border-box;margin:0;padding:0}
-html{scroll-behavior:smooth;scroll-padding-top:96px}
+html{scroll-behavior:auto;scroll-padding-top:96px}
 #quran-reader-root{
   background:var(--cream);
   color:var(--ink);

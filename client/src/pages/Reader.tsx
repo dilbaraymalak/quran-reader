@@ -159,10 +159,7 @@ export default function Reader() {
         >
           <div className="reader-splash-mark">قرآنِ کریم</div>
           {status === "loading" ? (
-            <>
-              <div className="reader-spinner" aria-hidden="true" />
-              <p>قرآنِ کریم لوڈ ہو رہا ہے…</p>
-            </>
+            <p>قرآنِ کریم لوڈ ہو رہا ہے…</p>
           ) : (
             <>
               <p>{error}</p>

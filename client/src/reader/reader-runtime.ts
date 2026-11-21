@@ -597,6 +597,45 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
     return !!(box && box.dataset.done === '1');
   }
   /* render the surahs around the viewport, plus a margin either side */
+  /* Render every surah body, in idle chunks.
+
+     The reader used to materialise bodies lazily behind a guessed 3000px
+     placeholder. That guess is what made navigation slow and imprecise: a
+     verse's real offset was unknown until its surah rendered, so a jump had to
+     scroll, wait for layout, then correct itself up to 30 times.
+
+     Building all 114 bodies makes every offset real, so a tap lands exactly on
+     its verse in one synchronous scroll. But doing it in a single pass blocks
+     the main thread for seconds on 6,236 verses \u2014 the page freezes before it
+     is usable. So it runs in ~12ms slices: the reader is interactive at once
+     and fully rendered a moment later. Navigation renders whatever is still
+     missing above its target synchronously (see ensureBodiesUpTo), so a jump is
+     exact even if it happens during the first second. */
+  function renderAllBodies(){
+    const boxes = [...document.querySelectorAll('.surah-body')].filter(b => b.dataset.done !== '1');
+    let i = 0;
+    const step = () => {
+      const t0 = performance.now();
+      while(i < boxes.length && performance.now() - t0 < 12){
+        const box = boxes[i++];
+        const s = surahByN(+box.dataset.body);
+        if(!s) continue;
+        box.innerHTML = bodyHTML(s);
+        box.dataset.done = '1';
+        box.style.minHeight = '';
+      }
+      if(i < boxes.length) setTimeout(step, 0);
+    };
+    step();
+  }
+  /* Materialise every surah up to and including `n`. A target's absolute offset
+     is the sum of the heights above it, so those bodies must be real before we
+     measure \u2014 otherwise the jump lands on a placeholder's guess. */
+  function ensureBodiesUpTo(n){
+    document.querySelectorAll('.surah').forEach(sec => {
+      if(+sec.dataset.surah <= n) ensureBody(+sec.dataset.surah);
+    });
+  }
   function renderNearby(){
     const vh = window.innerHeight;
     document.querySelectorAll('.surah').forEach(sec => {
@@ -614,52 +653,45 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
   /* ============================================================
      NAVIGATION
      ============================================================ */
-  /* Scroll to an element by absolute offset. content-visibility:auto means a
-     far-off section's height is only an estimate until it renders, so
-     scrollIntoView can land short. We scroll, let the target lay out, then
-     correct against its real position — repeating until it is stable. */
+  /* Jump straight to an element, in ONE synchronous scroll.
+
+     This used to be a measuring loop: bodies were materialised lazily behind a
+     guessed 3000px placeholder, so the real offset was unknown until the target
+     rendered. It scrolled, waited 90ms, then corrected up to 30 times at 110ms
+     each — the "load first, then scroll" delay, and the reason a tap felt
+     slow and drifted. Every surah body is now rendered up front (see
+     renderAllBodies), so the document's height is real and a single scrollTo
+     lands exactly on the target. No animation, no correction passes. */
   function scrollToEl(el, block){
     if(!el) return;
-    const aim = () => {
-      const r = el.getBoundingClientRect();
-      const target = block === 'center'
-        ? r.top + window.scrollY - (window.innerHeight - r.height) / 2
-        : r.top + window.scrollY - 80;
-      window.scrollTo({top: Math.max(0, target), behavior:'auto'});
-    };
-    aim();
-    /* surah bodies materialise as they come into view, which changes the height
-       of everything above the target. Keep correcting until the target holds
-       still for a couple of passes. */
-    let n = 0, stable = 0;
-    const settle = () => {
-      const r = el.getBoundingClientRect();
-      const want = block === 'center' ? (window.innerHeight - r.height) / 2 : 80;
-      const off = Math.abs(r.top - want);
-      if(off <= 6){ stable++; } else { stable = 0; aim(); }
-      n++;
-      if(stable < 2 && n < 30) setTimeout(settle, 110);
-    };
-    setTimeout(settle, 90);
+    const r = el.getBoundingClientRect();
+    const target = block === 'center'
+      ? r.top + window.scrollY - (window.innerHeight - r.height) / 2
+      : r.top + window.scrollY - 80;
+    window.scrollTo({top: Math.max(0, target), behavior:'auto'});
   }
-  function goTo(id){
+  function goTo(id, opts){
     const el = document.getElementById(id);
     if(!el) return;
-    const n = +el.dataset.surah;
-    ensureBody(n);                 // materialise before measuring
+    rememberHere();                        // save the list position we leave
+    ensureBodiesUpTo(+el.dataset.surah);   // real heights above the target
+    lockNav();
     scrollToEl(el, 'start');
     closeSidebar();
+    if(!opts || opts.history !== false) pushNav();
   }
-  /* Jump to a specific verse (used by the parah index). The surah body must be
-     materialised before the verse element exists, so ensureBody runs first. */
-  function goToVerse(surahN, ayah){
-    ensureBody(surahN);
+  /* Jump to a specific verse (used by the parah index). */
+  function goToVerse(surahN, ayah, opts){
+    rememberHere();
+    ensureBodiesUpTo(surahN);
     const el = document.querySelector(`.verse[data-real="${surahN}"][data-ayah="${ayah}"]`);
-    if(!el){ goTo('surah-' + surahN); return; }
+    if(!el){ goTo('surah-' + surahN, opts); return; }
+    lockNav();
     scrollToEl(el, 'start');
     closeSidebar();
     /* mark the surah active in the sidebar so the reader knows where it is */
     links().forEach(l => l.classList.toggle('active', l.dataset.target === 'surah-' + surahN));
+    if(!opts || opts.history !== false) pushNav();
   }
   listEl.addEventListener('click', e => {
     const j = e.target.closest('.juz-link');
@@ -689,6 +721,49 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
      SIDEBAR (mobile)
      ============================================================ */
   const sidebar = $('#sidebar'), scrim = $('#scrim'), menuBtn = $('#menuBtn');
+
+  /* ============================================================
+     HISTORY \u2014 Back returns to the list you tapped from
+     Each history entry remembers its OWN scroll position (page + sidebar), so
+     Back lands exactly where that view was left. The current entry is kept up
+     to date with replaceState as you scroll; a tap pushes a new entry after
+     the jump, so the entry you came from still holds the list position.
+     ============================================================ */
+  function snapState(){
+    return { y: window.scrollY, side: sidebar ? sidebar.scrollTop : 0 };
+  }
+  /* The browser's own scroll restoration fights ours: on popstate it re-applies
+     the position it recorded for the entry AFTER our handler has set the right
+     one, so Back appeared to do nothing. We own the position, so turn it off. */
+  try{ if('scrollRestoration' in history) history.scrollRestoration = 'manual'; }catch(e){}
+
+  /* Set while a tap is jumping the page. The jump fires a scroll event, and the
+     debounced rememberHere would then write the DESTINATION position into the
+     entry we are leaving \u2014 destroying the list position Back is supposed to
+     return to. So rememberHere is suppressed until the jump has settled. */
+  let navLock = false;
+  let navUnlockTimer;
+  function lockNav(){
+    navLock = true;
+    clearTimeout(navUnlockTimer);
+    navUnlockTimer = setTimeout(() => { navLock = false; }, 600);
+  }
+  function rememberHere(){
+    if(navLock) return;
+    try{ history.replaceState(snapState(), ''); }catch(e){}
+  }
+  function pushNav(){
+    try{ history.pushState(snapState(), ''); }catch(e){}
+  }
+  window.addEventListener('popstate', e => {
+    const st = e.state;
+    if(!st) return;
+    /* a restored entry must not be re-recorded as "here" mid-restore */
+    lockNav();
+    if(typeof st.y === 'number') window.scrollTo({top: st.y, behavior:'auto'});
+    if(typeof st.side === 'number' && sidebar) sidebar.scrollTop = st.side;
+  });
+
   function openSidebar(){sidebar.classList.add('open');scrim.classList.add('on');menuBtn.setAttribute('aria-expanded','true');}
   function closeSidebar(){sidebar.classList.remove('open');scrim.classList.remove('on');menuBtn.setAttribute('aria-expanded','false');}
   menuBtn.addEventListener('click', () => sidebar.classList.contains('open') ? closeSidebar() : openSidebar());
@@ -1287,7 +1362,7 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
     if(lbl) lbl.textContent = 'لوڈ…';
 
     if(opts.scroll !== false && !onScreen(verse)){
-      verse.scrollIntoView({behavior:'smooth', block:'center'});
+      verse.scrollIntoView({behavior:'auto', block:'center'});
     }
 
     const urls = urduUrls(real, ayah);
@@ -1360,7 +1435,7 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
     const nEl = nx.querySelector('.ur-wait-n');
     let left = urPauseSec;
     if(nEl) nEl.textContent = left;
-    if(!onScreen(nx)) nx.scrollIntoView({behavior:'smooth', block:'center'});
+    if(!onScreen(nx)) nx.scrollIntoView({behavior:'auto', block:'center'});
 
     urPauseTick = setInterval(() => {
       if(token !== urToken) return;
@@ -1567,7 +1642,7 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
     btn.classList.add('playing');
 
     if(opts.scroll !== false && !onScreen(verse)){
-      verse.scrollIntoView({behavior:'smooth', block:'center'});
+      verse.scrollIntoView({behavior:'auto', block:'center'});
     }
 
     const url = psUrl(surahN);
@@ -1648,7 +1723,7 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
     const nEl = nx.querySelector('.ps-wait-n');
     let left = urPauseSec;
     if(nEl) nEl.textContent = left;
-    if(!onScreen(nx)) nx.scrollIntoView({behavior:'smooth', block:'center'});
+    if(!onScreen(nx)) nx.scrollIntoView({behavior:'auto', block:'center'});
 
     psPauseTick = setInterval(() => {
       if(token !== psToken) return;
@@ -1870,10 +1945,22 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
       }catch(e){}
     }
   };
+  let histTimer;
   window.addEventListener('scroll', () => {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(savePos, 400);
+    /* keep this history entry's own scroll position current, so Back returns
+       to where the reader actually was, not where the entry was created */
+    clearTimeout(histTimer);
+    histTimer = setTimeout(rememberHere, 250);
   }, {passive:true});
+  /* the sidebar scrolls independently; remember it too */
+  if(sidebar){
+    sidebar.addEventListener('scroll', () => {
+      clearTimeout(histTimer);
+      histTimer = setTimeout(rememberHere, 250);
+    }, {passive:true});
+  }
 
   /* ============================================================
      BACK TO TOP
@@ -1882,7 +1969,7 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
   window.addEventListener('scroll', () => {
     toTop.classList.toggle('on', window.scrollY > 700);
   }, {passive:true});
-  toTop.addEventListener('click', () => window.scrollTo({top:0, behavior:'smooth'}));
+  toTop.addEventListener('click', () => window.scrollTo({top:0, behavior:'auto'}));
 
   /* ============================================================
      KEYBOARD
@@ -2140,9 +2227,10 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
      ============================================================ */
   renderSurahs();
   reserveBodies();
-  renderNearby();
+  renderAllBodies();
   observeSurahs();
   refreshParahChip();
+  rememberHere();
   /* a parah chip click jumps to that parah's start, same as the sidebar row */
   if(parahChip){
     parahChip.addEventListener('click', () => {
@@ -2151,13 +2239,6 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
       if(j) goToVerse(j[3], j[4]);
     });
   }
-  /* materialise surahs as they come into view */
-  let nearTimer;
-  window.addEventListener('scroll', () => {
-    clearTimeout(nearTimer);
-    nearTimer = setTimeout(renderNearby, 120);
-  }, {passive:true});
-  window.addEventListener('resize', () => { clearTimeout(nearTimer); nearTimer = setTimeout(renderNearby, 200); }, {passive:true});
   // mark first link active
   const first = document.querySelector('.surah-link');
   if(first) first.classList.add('active');
@@ -2168,7 +2249,7 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
     const want = parseInt(new URLSearchParams(location.search).get('surah') || '', 10);
     if(want >= 1 && want <= 114){
       const link = document.querySelector('.surah-link[data-target="surah-' + want + '"]');
-      if(link) setTimeout(() => goTo(link.dataset.target), 60);
+      if(link) goTo(link.dataset.target, {history:false});
     }
   } catch {}
 
