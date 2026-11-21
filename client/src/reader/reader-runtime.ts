@@ -8,6 +8,7 @@
    ========================================================================== */
 /* eslint-disable */
 // @ts-nocheck — ported imperative DOM code; typing it would mean rewriting it.
+import { PS_NAMES } from './ps-names';
 
 const READER_BODY = `
 
@@ -359,7 +360,42 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
     surahsEl.innerHTML = html;
 
     // sidebar
+    /* The 30 parahs (ajza). Each entry is [number, arabic name, urdu name,
+       first surah, first ayah, last surah, last ayah] — the boundaries are the
+       canonical juz divisions, so a parah link lands on its true first verse. */
+    const JUZ = [
+      [1,"الم","الم",1,1,2,141],[2,"سَيَقُولُ","سَیَقُولُ",2,142,2,252],
+      [3,"تِلْكَ الرُّسُلُ","تِلْکَ الرُّسُلُ",2,253,3,92],[4,"لَنْ تَنَالُوا","لَنْ تَنَالُوا",3,93,4,23],
+      [5,"وَالْمُحْصَنَاتُ","وَالْمُحْصَنَاتُ",4,24,4,147],[6,"لَا يُحِبُّ اللَّهُ","لَا یُحِبُّ اللہ",4,148,5,81],
+      [7,"وَإِذَا سَمِعُوا","وَإِذَا سَمِعُوا",5,82,6,110],[8,"وَلَوْ أَنَّهُمْ","وَلَوْ أَنَّهُمْ",6,111,7,87],
+      [9,"قَالَ الْمَلَأُ","قَالَ الْمَلَأُ",7,88,8,40],[10,"وَاعْلَمُوا","وَاعْلَمُوا",8,41,9,92],
+      [11,"يَعْتَذِرُونَ","یَعْتَذِرُونَ",9,93,11,5],[12,"وَمَا مِنْ دَابَّةٍ","وَمَا مِنْ دَابَّةٍ",11,6,12,52],
+      [13,"وَمَا أُبَرِّئُ","وَمَا أُبَرِّئُ",12,53,14,52],[14,"الر","الر",15,1,16,128],
+      [15,"سُبْحَانَ الَّذِي","سُبْحَانَ الَّذِی",17,1,18,74],[16,"قَالَ أَلَمْ","قَالَ أَلَمْ",18,75,20,135],
+      [17,"اقْتَرَبَ لِلنَّاسِ","اقْتَرَبَ لِلنَّاسِ",21,1,22,78],[18,"قَدْ أَفْلَحَ","قَدْ أَفْلَحَ",23,1,25,20],
+      [19,"وَقَالَ الَّذِينَ","وَقَالَ الَّذِینَ",25,21,27,55],[20,"أَمَّنْ خَلَقَ","أَمَّنْ خَلَقَ",27,56,29,45],
+      [21,"اتْلُ مَا أُوحِيَ","اتْلُ مَا أُوحِیَ",29,46,33,30],[22,"وَمَنْ يَقْنُتْ","وَمَنْ یَقْنُتْ",33,31,36,27],
+      [23,"وَمَا لِيَ","وَمَا لِیَ",36,28,39,31],[24,"فَمَنْ أَظْلَمُ","فَمَنْ أَظْلَمُ",39,32,41,46],
+      [25,"إِلَيْهِ يُرَدُّ","إِلَیْهِ یُرَدُّ",41,47,45,37],[26,"حم","حم",46,1,51,30],
+      [27,"قَالَ فَمَا خَطْبُكُمْ","قَالَ فَمَا خَطْبُکُمْ",51,31,57,29],[28,"قَدْ سَمِعَ اللَّهُ","قَدْ سَمِعَ اللہ",58,1,66,12],
+      [29,"تَبَارَكَ الَّذِي","تَبَارَکَ الَّذِی",67,1,77,50],[30,"عَمَّ يَتَسَاءَلُونَ","عَمَّ یَتَسَاءَلُونَ",78,1,114,6]
+    ];
     let lh = '';
+    /* parah (juz) index first — 30 entries, each jumping to its first verse */
+    lh += `<div class="side-group-label">پارے (۳۰)</div>`;
+    JUZ.forEach(j => {
+      const [n, ar, ur, s, a, es, ea] = j;
+      const span = s === es ? `سورت ${s} · آیت ${a}–${ea}` : `سورت ${s}–${es}`;
+      lh += `<button class="juz-link" data-juz="${n}" data-juz-surah="${s}" data-juz-ayah="${a}">
+        <span class="sl-num jz-num">${n}</span>
+        <span class="sl-body">
+          <span class="sl-name">پارہ ${n} — ${esc(ur)}</span>
+          <span class="sl-sub">${span}</span>
+        </span>
+        <span class="sl-ar">${esc(ar)}</span>
+      </button>`;
+    });
+    lh += `<div class="side-group-label">سورتیں (۱۱۴)</div>`;
     SURAHS.forEach(s => {
       lh += `<button class="surah-link" data-target="surah-${s.n}">
         <span class="sl-num">${s.n}</span>
@@ -516,7 +552,20 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
     scrollToEl(el, 'start');
     closeSidebar();
   }
+  /* Jump to a specific verse (used by the parah index). The surah body must be
+     materialised before the verse element exists, so ensureBody runs first. */
+  function goToVerse(surahN, ayah){
+    ensureBody(surahN);
+    const el = document.querySelector(`.verse[data-real="${surahN}"][data-ayah="${ayah}"]`);
+    if(!el){ goTo('surah-' + surahN); return; }
+    scrollToEl(el, 'start');
+    closeSidebar();
+    /* mark the surah active in the sidebar so the reader knows where it is */
+    links().forEach(l => l.classList.toggle('active', l.dataset.target === 'surah-' + surahN));
+  }
   listEl.addEventListener('click', e => {
+    const j = e.target.closest('.juz-link');
+    if(j){ goToVerse(+j.dataset.juzSurah, +j.dataset.juzAyah); return; }
     const b = e.target.closest('.surah-link');
     if(b) goTo(b.dataset.target);
   });
@@ -1075,15 +1124,9 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
   if(voiceNoteRetry){
     voiceNoteRetry.addEventListener('click', () => {
       if(voiceNoteLang === 'ps'){
-        psVoice = pickPashtoVoice();
-        if(psVoice){
-          $('#voiceNote').classList.remove('on');
-          showToast('\u067e\u069a\u062a\u0648 \u0622\u0648\u0627\u0632 \u0648\u0645\u0648\u0646\u062f\u0644 \u0634\u0648');
-        } else {
-          const any = anyPashtoVoice();
-          if(any) showPsNote('fallback', any);
-          else showPsNote('unsupported');
-        }
+        /* Pashto is a real MP3 now — retry means re-fetch the recording */
+        $('#voiceNote').classList.remove('on');
+        if(psKey) speakPashto(psKey, {scroll:false});
         return;
       }
       // Urdu: retry the verse that failed, from the MP3 source
@@ -1322,9 +1365,7 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
      shipping a button that silently does nothing.
      ============================================================ */
   let voiceNoteLang = 'ur';      // which language the voice note is about
-  let psVoice = null;            // cached best Pashto voice
   let psPlaying = false;
-  let psUtter = null;
   let psKey = null;
   let psVerse = null;
   let psAll = false;
@@ -1333,54 +1374,42 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
   let psPauseTimer = null;
   let psPauseTick = null;
   let psNextVerse = null;
+  let psAudio = null;            // <audio> for the real Pashto recording
+  let psLoadedSurah = null;      // which surah's file is currently loaded
 
-  function pashtoVoices(){
-    if(!synth) return [];
-    try{ return (synth.getVoices() || []).filter(v => /^ps([-_]|$)/i.test(v.lang || '')); }
-    catch(e){ return []; }
+  /* The only real per-surah Pashto tarjuma recording that exists: Professor
+     Shafeeq ur Rahman's translation (recitation by Mishary Rashid Alafasy),
+     published by The Choice and mirrored on archive.org. No per-verse Pashto
+     MP3 exists on any Quran audio API, so a verse is located by its
+     proportional position inside its surah's file. */
+  const PS_BASE = 'https://archive.org/download/Al-Quran-with-Pashto-Pushto-Translation-Audio-MP3-CD/';
+  /* The archive's own filenames, minus the leading "NNN - " and ".mp3" — the
+     number is the surah, so the URL is built as NNN - <name>.mp3. Kept as the
+     real names because the archive's Arabic orthography differs from the
+     corpus's (e.g. الفاتحة vs الفاتحۃ), so they cannot be derived. */
+  function psUrl(surahN){
+    const nm = PS_NAMES[surahN - 1];
+    if(!nm) return null;
+    return PS_BASE + encodeURIComponent(String(surahN).padStart(3,'0') + ' - ' + nm + '.mp3');
   }
-  /* a voice that can at least render Pashto script: Pashto first, then the
-     closest South-Asian / Perso-Arabic phoneme sets */
-  function anyPashtoVoice(){
-    if(!synth) return null;
-    let list = [];
-    try{ list = synth.getVoices() || []; }catch(e){ return null; }
-    if(!list.length) return null;
-    const pref = [/^ps([-_]|$)/i, /^ur([-_]|$)/i, /^fa([-_]|$)/i, /^hi([-_]|$)/i, /^ar([-_]|$)/i];
-    for(const re of pref){
-      const hit = list.find(v => re.test(v.lang || ''));
-      if(hit) return hit;
-    }
-    return list.find(v => v.localService) || list[0];
-  }
-  function pickPashtoVoice(){
-    const list = pashtoVoices();
-    if(!list.length) return null;
-    return list.find(v => v.localService) || list[0];
-  }
-  function resolvePsVoice(){
-    const ps = psVoice || pickPashtoVoice();
-    if(ps) return {voice: ps, pashto: true};
-    return {voice: anyPashtoVoice(), pashto: false};
-  }
+
   function psBtnFor(key){ ensureBody(+String(key).split(':')[0]); return document.querySelector(`.ps-play-btn[data-ps="${key}"]`); }
 
-  function showPsNote(kind, voice){
+  /* verse index / verse count — an estimate, and the page says so */
+  function psSeekFor(surahN, verseIdx){
+    const s = surahByN(surahN);
+    if(!s || !s.verses.length) return 0;
+    return Math.min(0.98, Math.max(0, verseIdx / s.verses.length));
+  }
+
+  function showPsNote(kind){
     voiceNoteLang = 'ps';
     const note = $('#voiceNote'), txt = $('#voiceNoteText');
     if(!note || !txt) return;
-    if(kind === 'fallback'){
-      const nm = voice ? (voice.name + ' — ' + voice.lang) : 'ډیفالټ آواز';
-      txt.innerHTML = '<b>پښتو آواز وموندل نه شو — بدیل آواز سره لوستل کیږي۔</b> '
-        + 'په دې اله پر پښتو (ps-AF) وایس نه لگی، نو ترجمه <b>' + esc(nm) + '</b> سره لوستل کیږي۔ '
-        + 'آواز به ورکړي خو تلفظ پښتو نه وی۔ د سم تلفظ لپاره په سیسټم کې پښتو ژبه زیاته کړئ، بیا هڅه وکړئ۔';
-      note.classList.add('on');
-      return;
-    }
-    if(kind === 'unsupported'){
-      txt.innerHTML = '<b>په دې براوزر کې آواز نشته۔</b> د پښتو ترجمې اوریدو لپاره د Chrome، Edge یا Safari نوی ورژن وکاروئ۔';
+    if(kind === 'error'){
+      txt.innerHTML = '<b>پښتو آواز راوړل نشو۔</b> د پروفیسور شفیق الرحمن پښتو ترجمې ریکارډنګ (archive.org) ته لاسرسی ونشو — انټرنیټ وګورئ او بیا هڅه وکړئ۔';
     } else {
-      txt.innerHTML = '<b>پښتو آواز وموندل نه شو۔</b> په دې اله پر پښتو (ps-AF) وایس نه لگی، نو تلفظ سم نه وی، او د ترجمې اوریدو لپاره به بدیل آواز وکارو۔';
+      txt.innerHTML = '<b>پښتو آواز:</b> پروفیسور شفیق الرحمن پښتو ترجمه — تلاوت مشاري راشد العفاسي لخوا۔ دا د سورت کچه ریکارډنګ دی، نو هر آیت د سورت دننه د هغه د موقعیت له مخې غږیږي۔';
     }
     note.classList.add('on');
   }
@@ -1408,8 +1437,7 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
   function stopPashto(keepMode){
     psToken++;
     clearPsPauseTimer();
-    if(synth){ try{ synth.cancel(); }catch(e){} }
-    psUtter = null;
+    if(psAudio){ try{ psAudio.pause(); }catch(e){} }
     if(psVerse) resetPsVerse(psVerse);
     psVerse = null; psKey = null; psPlaying = false;
     if(!keepMode){ psAll = false; psAllSurah = null; }
@@ -1421,20 +1449,17 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
     opts = opts || {};
     const btn = psBtnFor(key);
     if(!btn){ stopPashto(); return; }
-    if(!synth){ showPsNote('unsupported'); stopPashto(); return; }
+    const parts = String(key).split(':').map(Number);
+    const surahN = parts[0], verseIdx = parts[1];
 
     // the Arabic recitation and the Urdu reader must not sound underneath
     if(curState !== 'idle' || curKey) stopAudio();
     if(urPlaying) stopUrdu();
 
     const verse = btn.closest('.verse');
-    const text = btn.dataset.psText || '';
     const token = ++psToken;
-
-    try{ synth.cancel(); }catch(e){}
     clearPsPauseTimer();
     if(psVerse && psVerse !== verse) resetPsVerse(psVerse);
-    psUtter = null;
 
     psKey = key; psVerse = verse; psPlaying = true;
     verse.classList.add('ps-speaking');
@@ -1444,56 +1469,57 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
       verse.scrollIntoView({behavior:'smooth', block:'center'});
     }
 
-    const u = new SpeechSynthesisUtterance(text);
-    /* same rule as the Urdu reader: never leave a lang on the utterance that
-       has no installed voice, or the engine drops it silently */
-    const rv = resolvePsVoice();
-    if(rv.pashto){
-      u.lang = 'ps-AF';
-      u.voice = rv.voice;
-    } else if(rv.voice){
-      u.voice = rv.voice;
-      u.lang = rv.voice.lang || 'en-US';
-      showPsNote('fallback', rv.voice);
-    } else {
-      showPsNote('fallback', null);
-    }
-    u.rate = 0.9; u.pitch = 1; u.volume = 1;
-    psUtter = u;
+    const url = psUrl(surahN);
+    if(!url){ stopPashto(); showPsNote('error'); return; }
+    const ratio = psSeekFor(surahN, verseIdx);
 
-    let started = false;
-    u.onstart = () => { started = true; };
-
-    const finish = () => {
-      if(token !== psToken) return;
-      if(psAll){ advancePashto(); return; }
-      stopPashto();
-    };
-    u.onend = finish;
-
-    u.onerror = ev => {
-      if(token !== psToken) return;
-      const kind = ev && ev.error;
-      if(kind === 'interrupted' || kind === 'canceled') return;
-      stopPashto();
-      showToast('پښتو آواز دستیاب نه دی');
-      showPsNote('unsupported');
-    };
-
-    speakDeferred(u, () => token === psToken, () => {
-      stopPashto();
-      showPsNote('unsupported');
-    });
-    setTimeout(() => {
-      if(token !== psToken) return;
-      if(started) return;
-      let active = false;
-      try{ active = synth.speaking || synth.pending; }catch(e){ active = false; }
-      if(!active){
+    if(!psAudio){
+      psAudio = new Audio();
+      psAudio.preload = 'none';
+      psAudio.addEventListener('ended', () => {
+        if(psAll){ advancePashto(); return; }
         stopPashto();
-        showPsNote('unsupported');
+      });
+      psAudio.addEventListener('error', () => {
+        stopPashto();
+        showToast('پښتو آواز دستیاب نه دی');
+        showPsNote('error');
+      });
+    }
+
+    const start = () => {
+      if(token !== psToken) return;
+      try{
+        const dur = psAudio.duration;
+        if(isFinite(dur) && dur > 0) psAudio.currentTime = ratio * dur;
+      }catch(e){}
+      const p = psAudio.play();
+      if(p && p.catch){
+        p.catch(() => {
+          if(token !== psToken) return;
+          stopPashto();
+          showToast('پښتو آواز پیل نشو — بیا هڅه وکړئ');
+        });
       }
-    }, 4000);
+    };
+
+    if(psLoadedSurah === surahN && psAudio.src){
+      start();
+    } else {
+      psLoadedSurah = surahN;
+      psAudio.src = url;
+      psAudio.load();
+      const onMeta = () => { psAudio.removeEventListener('loadedmetadata', onMeta); start(); };
+      psAudio.addEventListener('loadedmetadata', onMeta);
+      /* if metadata never arrives, surface the failure instead of hanging */
+      setTimeout(() => {
+        if(token !== psToken) return;
+        if(psAudio.readyState < 1 && psPlaying){
+          stopPashto();
+          showPsNote('error');
+        }
+      }, 12000);
+    }
   }
 
   function advancePashto(){
@@ -1601,24 +1627,10 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
     psToggle.addEventListener('click', () => {
       const on = !document.documentElement.classList.contains('ps-on');
       applyPsOn(on);
-      if(on){
-        psVoice = pickPashtoVoice();
-        if(!psVoice){
-          const any = anyPashtoVoice();
-          if(any) showPsNote('fallback', any);
-          else showPsNote('unsupported');
-        } else {
-          $('#voiceNote').classList.remove('on');
-        }
-      }
+      /* the Pashto audio is a real MP3 recording now, so there is no voice to
+         resolve — just clear any stale "no voice" note when it is turned on */
+      if(on) $('#voiceNote').classList.remove('on');
     });
-  }
-  // voices resolve asynchronously in Chrome
-  if(synth){
-    const warmPs = () => { try{ synth.getVoices(); }catch(e){} psVoice = pickPashtoVoice(); };
-    warmPs();
-    if(typeof synth.addEventListener === 'function') synth.addEventListener('voiceschanged', warmPs);
-    else synth.onvoiceschanged = warmPs;
   }
 
   /* ============================================================

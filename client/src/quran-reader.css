@@ -310,6 +310,22 @@ aside.sidebar::-webkit-scrollbar-thumb{background:var(--line-2);border-radius:4p
 }
 .side-foot b{color:var(--ink-soft);font-weight:600}
 
+/* parah (juz) index — same row shape as a surah link, gold-tinted number */
+.juz-link{
+  display:flex;align-items:center;gap:11px;width:100%;text-align:start;
+  padding:8px 10px;border-radius:9px;border:0;background:transparent;
+  cursor:pointer;color:var(--ink);font-family:inherit;transition:.15s;position:relative;
+}
+.juz-link:hover{background:var(--cream-2)}
+.juz-link.active{background:color-mix(in srgb,var(--gold) 12%,transparent)}
+.jz-num{
+  background:color-mix(in srgb,var(--gold) 16%,var(--cream-2));
+  color:var(--ar-ink);
+  border:1px solid color-mix(in srgb,var(--gold) 40%,var(--line));
+}
+.juz-link .sl-name{font-size:.82rem}
+.juz-link .sl-ar{font-size:.95rem}
+
 /* ============ MAIN ============ */
 main.reader-main{padding:0 0 80px;min-width:0}
 
