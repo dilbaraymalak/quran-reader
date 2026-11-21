@@ -1,0 +1,1422 @@
+/* ==========================================================================
+   PREMIUM PRO LUXURY THEME — presentation only.
+
+   This file changes NOTHING about behaviour. It is loaded after
+   quran-reader.css and does two things:
+     1. re-points the reader's existing CSS variables at the emerald/gold
+        palette (so every component that already reads them follows), and
+     2. restyles the surfaces the brief names: glass cards, gold borders,
+        the bismillah frame, the ayat medallion, the glowing active surah,
+        the gold top bar and the rounded gold-bordered buttons.
+
+   Every selector here is a visual override of a class the reader already
+   renders. No markup, no JS, no new elements.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. PALETTE
+   Declared on html[data-theme=…] (specificity 0,1,1) so it beats the
+   :root block in quran-reader.css and the print block that follows it.
+   -------------------------------------------------------------------------- */
+
+:root,
+html[data-theme="light"] {
+  /* ground */
+  --cream: #0a2e25;
+  --cream-2: #0c3529;
+  --paper: #0e3a2d;
+
+  /* type */
+  --ink: #f3ecdb;
+  --ink-soft: #d8cdb4;
+  --muted: #9aae9f;
+
+  /* emerald accents (playing / active states) */
+  --green: #2a8f6b;
+  --green-2: #35a87e;
+  --green-3: #46c296;
+
+  /* gold — the theme's single accent */
+  --gold: #d4af37;
+  --gold-2: #e8c86a;
+  --gold-soft: rgba(212, 175, 55, 0.13);
+
+  /* verse inks */
+  --ar-ink: #f7f1e1;   /* Arabic — cream white */
+  --ur-ink: #e6dcc4;   /* Urdu translation — light cream */
+  --ps-ink: #d9c9a4;   /* Pashto translation — warm cream */
+
+  /* Urdu-audio accent: muted copper, never a bright red */
+  --red: #c08a6a;
+  --red-2: #d49b7a;
+  --red-soft: rgba(192, 138, 106, 0.14);
+
+  --yellow: rgba(212, 175, 55, 0.38);
+  --yellow-soft: rgba(212, 175, 55, 0.14);
+
+  --on-fill: #0a2e25;
+
+  /* hairlines are gold, not grey */
+  --line: rgba(212, 175, 55, 0.2);
+  --line-2: rgba(212, 175, 55, 0.32);
+
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 10px 30px -14px rgba(0, 0, 0, 0.7);
+  --shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.4), 0 28px 64px -26px rgba(0, 0, 0, 0.85);
+
+  --radius: 16px;
+}
+
+html[data-theme="dark"] {
+  --cream: #061e18;
+  --cream-2: #08261e;
+  --paper: #0a2b21;
+
+  --ink: #f6f0e0;
+  --ink-soft: #d5cab1;
+  --muted: #8fa396;
+
+  --green: #2f9d78;
+  --green-2: #3fb98f;
+  --green-3: #57d0a6;
+
+  --gold: #e0bb52;
+  --gold-2: #f0d488;
+  --gold-soft: rgba(224, 187, 82, 0.14);
+
+  --ar-ink: #fbf6e8;
+  --ur-ink: #e9dfc7;
+  --ps-ink: #dccdaa;
+
+  --red: #c99272;
+  --red-2: #dbaa8b;
+  --red-soft: rgba(201, 146, 114, 0.16);
+
+  --yellow: rgba(224, 187, 82, 0.4);
+  --yellow-soft: rgba(224, 187, 82, 0.15);
+
+  --on-fill: #061e18;
+
+  --line: rgba(224, 187, 82, 0.22);
+  --line-2: rgba(224, 187, 82, 0.34);
+
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 10px 30px -14px rgba(0, 0, 0, 0.85);
+  --shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.55), 0 28px 64px -26px rgba(0, 0, 0, 0.95);
+}
+
+/* --------------------------------------------------------------------------
+   2. GROUND — deep emerald with a subtle golden Islamic geometric pattern
+   -------------------------------------------------------------------------- */
+
+#quran-reader-root {
+  background:
+    radial-gradient(ellipse 90% 60% at 50% -10%, rgba(212, 175, 55, 0.07), transparent 65%),
+    radial-gradient(ellipse 70% 50% at 100% 100%, rgba(42, 143, 107, 0.1), transparent 70%),
+    var(--cream);
+  color: var(--ink);
+}
+
+/* the tiled 8-point star (girih) — replaces the old circle lattice */
+#quran-reader-root::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.5;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72'%3E%3Cg fill='none' stroke='%23D4AF37' stroke-width='0.7'%3E%3Crect x='18' y='18' width='36' height='36'/%3E%3Crect x='18' y='18' width='36' height='36' transform='rotate(45 36 36)'/%3E%3Ccircle cx='36' cy='36' r='5.5'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 72px 72px;
+  opacity: 0.055;
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.95), rgba(0, 0, 0, 0.35) 45%, rgba(0, 0, 0, 0.08));
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.95), rgba(0, 0, 0, 0.35) 45%, rgba(0, 0, 0, 0.08));
+}
+
+html[data-theme="dark"] #quran-reader-root::before {
+  opacity: 0.045;
+}
+
+/* --------------------------------------------------------------------------
+   3. TOP BAR — dark glass, gold hairline, gold icons
+   -------------------------------------------------------------------------- */
+
+header.top {
+  background: color-mix(in srgb, var(--cream) 82%, transparent);
+  backdrop-filter: blur(18px) saturate(1.5);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  border-bottom: 1px solid var(--line-2);
+  box-shadow: 0 1px 0 rgba(212, 175, 55, 0.12), 0 12px 30px -22px rgba(0, 0, 0, 0.9);
+}
+
+.brand-mark {
+  background: linear-gradient(150deg, #d4af37 0%, #a8842a 55%, #8a6a1e 100%);
+  box-shadow: 0 4px 16px -4px rgba(212, 175, 55, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.brand-mark::after {
+  background-image: radial-gradient(circle at 50% 50%, transparent 0 40%, rgba(10, 46, 37, 0.5) 40% 42%, transparent 42%);
+  opacity: 0.5;
+}
+
+.brand-mark svg {
+  fill: #0a2e25;
+}
+
+.brand-text b {
+  color: var(--gold);
+  letter-spacing: 0.02em;
+}
+
+.brand-text span {
+  color: var(--muted);
+  letter-spacing: 0.2em;
+}
+
+/* every top-bar icon in gold */
+.icon-btn {
+  border: 1px solid var(--line-2);
+  background: color-mix(in srgb, var(--gold) 5%, transparent);
+  color: var(--gold);
+}
+
+.icon-btn:hover {
+  border-color: var(--gold);
+  color: var(--gold-2);
+  background: color-mix(in srgb, var(--gold) 12%, transparent);
+  box-shadow: 0 0 0 1px rgba(212, 175, 55, 0.18), 0 6px 18px -8px rgba(212, 175, 55, 0.5);
+}
+
+.icon-btn.active {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: var(--on-fill);
+}
+
+/* search field */
+#search {
+  border: 1px solid var(--line-2);
+  background: color-mix(in srgb, #000 18%, var(--paper));
+  color: var(--ink);
+}
+
+#search::placeholder {
+  color: var(--muted);
+}
+
+#search:focus {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.16);
+}
+
+.search-wrap svg {
+  stroke: var(--gold);
+  opacity: 0.75;
+}
+
+.search-clear:hover {
+  background: var(--gold-soft);
+  color: var(--gold);
+}
+
+/* ---- the parah title: "Parah 1 — Alif Lam Meem", gold, bold, large ---- */
+.parah-chip {
+  height: 42px;
+  padding: 0 16px;
+  gap: 9px;
+  border-radius: 11px;
+  border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
+  background: linear-gradient(160deg, rgba(212, 175, 55, 0.16), rgba(212, 175, 55, 0.05));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 20px -12px rgba(212, 175, 55, 0.7);
+}
+
+.parah-chip:hover {
+  border-color: var(--gold);
+  background: linear-gradient(160deg, rgba(212, 175, 55, 0.26), rgba(212, 175, 55, 0.09));
+}
+
+.parah-chip .pc-lbl {
+  color: var(--gold);
+  opacity: 0.72;
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+}
+
+.parah-chip .pc-num {
+  font-family: "Cormorant Garamond", serif;
+  font-size: 1.32rem;
+  font-weight: 700;
+  color: var(--gold);
+  text-shadow: 0 0 14px rgba(212, 175, 55, 0.45);
+}
+
+.parah-chip .pc-name {
+  font-family: "Noto Nastaliq Urdu", serif;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--gold);
+  max-width: 11em;
+  line-height: 2;
+}
+
+.parah-chip.tick {
+  animation: parahTickLux 0.7s ease;
+}
+
+@keyframes parahTickLux {
+  0% {
+    background: rgba(212, 175, 55, 0.42);
+    border-color: var(--gold-2);
+    box-shadow: 0 0 0 2px rgba(212, 175, 55, 0.35), 0 0 26px -4px rgba(212, 175, 55, 0.8);
+  }
+  100% {
+    background: linear-gradient(160deg, rgba(212, 175, 55, 0.16), rgba(212, 175, 55, 0.05));
+  }
+}
+
+/* the remaining top-bar controls: gold hairlines, gold glyphs */
+.pause-btn,
+.rec-btn,
+.lang-btn {
+  border: 1px solid var(--line-2);
+  background: color-mix(in srgb, var(--gold) 5%, transparent);
+  color: var(--gold);
+}
+
+.pause-btn:hover,
+.rec-btn:hover,
+.lang-btn:hover {
+  border-color: var(--gold);
+  color: var(--gold-2);
+  background: color-mix(in srgb, var(--gold) 12%, transparent);
+}
+
+.pause-btn.on,
+.lang-btn.on {
+  border-color: var(--gold);
+  color: var(--gold);
+  background: color-mix(in srgb, var(--gold) 14%, transparent);
+}
+
+.rec-btn .rec-name {
+  color: var(--gold);
+}
+
+/* popovers: dark glass with a gold edge */
+.pause-pop,
+.print-pop,
+.rec-pop,
+.font-pop {
+  background: color-mix(in srgb, #000 22%, var(--paper));
+  border: 1px solid var(--line-2);
+  border-radius: 14px;
+  box-shadow: var(--shadow-lg), 0 0 0 1px rgba(212, 175, 55, 0.08);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+.pause-pop h4,
+.print-pop h4,
+.rec-pop h4,
+.font-pop h4 {
+  color: var(--gold);
+  opacity: 0.8;
+}
+
+.pause-opts button {
+  border: 1px solid var(--line-2);
+  background: color-mix(in srgb, #000 14%, var(--paper));
+  color: var(--ink-soft);
+}
+
+.pause-opts button:hover {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+.pause-opts button.sel {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: var(--on-fill);
+}
+
+.print-opt:hover,
+.rec-opt:hover {
+  background: var(--gold-soft);
+  color: var(--gold);
+}
+
+.rec-opt.sel {
+  background: var(--gold-soft);
+  color: var(--gold);
+}
+
+.stepper {
+  border: 1px solid var(--line-2);
+}
+
+.stepper button {
+  background: color-mix(in srgb, #000 14%, var(--paper));
+  color: var(--gold);
+}
+
+.stepper button:hover {
+  background: var(--gold-soft);
+  color: var(--gold-2);
+}
+
+.stepper span {
+  color: var(--ink-soft);
+}
+
+/* --------------------------------------------------------------------------
+   4. SIDEBAR — surah cards, gold glow on the selected one
+   -------------------------------------------------------------------------- */
+
+aside.sidebar {
+  border-inline-end: 1px solid var(--line);
+  background: linear-gradient(180deg, rgba(212, 175, 55, 0.03), transparent 40%);
+}
+
+.side-head {
+  border-bottom: 1px solid var(--line-2);
+}
+
+.side-head h2 {
+  color: var(--gold);
+  letter-spacing: 0.03em;
+}
+
+.side-head span {
+  color: var(--muted);
+}
+
+.side-group-label {
+  color: var(--gold);
+  opacity: 0.72;
+  letter-spacing: 0.2em;
+}
+
+/* each surah / parah row is a card */
+.surah-link,
+.juz-link {
+  border: 1px solid transparent;
+  border-radius: 12px;
+  margin-bottom: 3px;
+  transition: background 0.16s, border-color 0.16s, box-shadow 0.16s, transform 0.16s;
+}
+
+.surah-link:hover,
+.juz-link:hover {
+  background: color-mix(in srgb, var(--gold) 7%, transparent);
+  border-color: var(--line);
+}
+
+/* the selected surah glows gold */
+.surah-link.active {
+  background: linear-gradient(100deg, rgba(212, 175, 55, 0.16), rgba(212, 175, 55, 0.05));
+  border-color: var(--gold);
+  box-shadow: 0 0 0 1px rgba(212, 175, 55, 0.35), 0 0 22px -6px rgba(212, 175, 55, 0.75);
+}
+
+.surah-link.active::before {
+  background: var(--gold);
+  box-shadow: 0 0 10px rgba(212, 175, 55, 0.9);
+}
+
+.juz-link.active {
+  background: linear-gradient(100deg, rgba(212, 175, 55, 0.14), rgba(212, 175, 55, 0.04));
+  border-color: color-mix(in srgb, var(--gold) 60%, transparent);
+  box-shadow: 0 0 18px -8px rgba(212, 175, 55, 0.7);
+}
+
+.sl-num {
+  background: rgba(212, 175, 55, 0.12);
+  color: var(--gold);
+  border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent);
+  border-radius: 9px;
+  font-weight: 700;
+}
+
+.surah-link.active .sl-num {
+  background: var(--gold);
+  color: var(--on-fill);
+  border-color: var(--gold);
+  box-shadow: 0 0 14px -2px rgba(212, 175, 55, 0.8);
+}
+
+.jz-num {
+  background: rgba(212, 175, 55, 0.12);
+  color: var(--gold);
+  border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent);
+}
+
+.sl-name {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.surah-link.active .sl-name {
+  color: var(--gold);
+}
+
+.sl-sub {
+  color: var(--muted);
+}
+
+.sl-ar {
+  color: var(--gold);
+  opacity: 0.85;
+}
+
+.side-foot {
+  background: color-mix(in srgb, #000 16%, var(--paper));
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--muted);
+}
+
+.side-foot b {
+  color: var(--gold);
+  opacity: 0.85;
+}
+
+/* --------------------------------------------------------------------------
+   5. HERO
+   -------------------------------------------------------------------------- */
+
+.hero {
+  border-bottom: 1px solid var(--line);
+  background:
+    radial-gradient(ellipse 80% 120% at 50% -30%, rgba(212, 175, 55, 0.14), transparent 70%),
+    linear-gradient(180deg, rgba(42, 143, 107, 0.06), transparent 60%);
+}
+
+.hero-orn {
+  opacity: 0.16;
+}
+
+.hero-orn svg {
+  stroke: var(--gold);
+}
+
+.hero-eyebrow {
+  color: var(--gold);
+  letter-spacing: 0.24em;
+}
+
+.hero-eyebrow::before {
+  background: var(--gold);
+}
+
+.hero h1 {
+  color: var(--ink);
+}
+
+.hero h1 em {
+  color: var(--gold);
+}
+
+.hero-ar {
+  color: var(--gold);
+  text-shadow: 0 0 26px rgba(212, 175, 55, 0.28);
+}
+
+.hero p {
+  color: var(--ink-soft);
+}
+
+.hstat b {
+  color: var(--gold);
+  font-size: 1.6rem;
+}
+
+.hstat span {
+  color: var(--muted);
+}
+
+/* --------------------------------------------------------------------------
+   6. CONTINUE BAR / SEARCH NOTE / VOICE NOTE
+   -------------------------------------------------------------------------- */
+
+.continue-bar {
+  background: linear-gradient(100deg, rgba(212, 175, 55, 0.12), rgba(212, 175, 55, 0.03));
+  border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent);
+  border-radius: 14px;
+  box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.cb-icon {
+  background: var(--gold);
+  color: var(--on-fill);
+  border-radius: 10px;
+}
+
+.cb-text {
+  color: var(--ink-soft);
+}
+
+.cb-text b {
+  color: var(--gold);
+}
+
+.cb-btn {
+  border: 1px solid var(--gold);
+  background: transparent;
+  color: var(--gold);
+  border-radius: 999px;
+  padding: 7px 18px;
+}
+
+.cb-btn:hover {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: var(--on-fill);
+}
+
+.cb-dismiss:hover {
+  background: var(--gold-soft);
+  color: var(--gold);
+}
+
+.search-note {
+  background: rgba(212, 175, 55, 0.1);
+  border: 1px solid color-mix(in srgb, var(--gold) 38%, transparent);
+  border-radius: 12px;
+  color: var(--ink-soft);
+}
+
+.search-note b {
+  color: var(--gold);
+}
+
+.voice-note {
+  background: rgba(192, 138, 106, 0.1);
+  border: 1px solid color-mix(in srgb, var(--red) 40%, transparent);
+  border-radius: 12px;
+  color: var(--ink-soft);
+}
+
+.voice-note button {
+  border: 1px solid color-mix(in srgb, var(--red) 45%, transparent);
+  background: transparent;
+  color: var(--red-2);
+  border-radius: 999px;
+}
+
+/* --------------------------------------------------------------------------
+   7. SURAH HEADER + BISMILLAH FRAME
+   -------------------------------------------------------------------------- */
+
+.surah {
+  border-bottom: 1px solid var(--line);
+}
+
+.surah-badge svg path {
+  stroke: var(--gold);
+  opacity: 0.85;
+}
+
+.surah-badge b {
+  color: var(--gold);
+  text-shadow: 0 0 16px rgba(212, 175, 55, 0.4);
+}
+
+.surah-titles h2 {
+  color: var(--gold);
+  letter-spacing: 0.005em;
+}
+
+.surah-titles .meta {
+  color: var(--muted);
+}
+
+.meta .tag {
+  background: rgba(212, 175, 55, 0.1);
+  border: 1px solid color-mix(in srgb, var(--gold) 38%, transparent);
+  color: var(--gold);
+  border-radius: 999px;
+  letter-spacing: 0.06em;
+}
+
+.meta .dot {
+  background: var(--gold);
+  opacity: 0.5;
+}
+
+.surah-ar-name {
+  color: var(--gold);
+  text-shadow: 0 0 20px rgba(212, 175, 55, 0.3);
+}
+
+/* Bismillah: large golden calligraphy inside a gold frame with a soft glow */
+.bismillah {
+  position: relative;
+  margin: 26px auto 6px;
+  max-width: 640px;
+  padding: 26px 30px 22px;
+  text-align: center;
+  direction: rtl;
+  font-family: "Amiri", serif;
+  font-size: clamp(1.7rem, 3.4vw, 2.35rem);
+  line-height: 1.9;
+  color: var(--gold);
+  letter-spacing: 0.01em;
+  border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
+  border-radius: 18px;
+  background:
+    radial-gradient(ellipse 70% 100% at 50% 0%, rgba(212, 175, 55, 0.14), transparent 70%),
+    linear-gradient(160deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.015));
+  box-shadow:
+    0 0 0 1px rgba(212, 175, 55, 0.12),
+    0 0 34px -8px rgba(212, 175, 55, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  text-shadow: 0 0 22px rgba(212, 175, 55, 0.45);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+/* a thin inner gold rule, the way a mushaf frames a heading */
+.bismillah::after {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border: 1px solid rgba(212, 175, 55, 0.22);
+  border-radius: 13px;
+  pointer-events: none;
+}
+
+.bismillah-ur {
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+  padding-bottom: 18px;
+  opacity: 0.85;
+}
+
+/* --------------------------------------------------------------------------
+   8. VERSES — each ayat its own frosted glass card
+   -------------------------------------------------------------------------- */
+
+.verse {
+  position: relative;
+  margin: 0 0 14px;
+  padding: 22px 24px 20px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.018));
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.04) inset,
+    0 10px 26px -20px rgba(0, 0, 0, 0.9);
+  backdrop-filter: blur(14px) saturate(1.15);
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
+  transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+}
+
+.verse:first-of-type {
+  border-top: 1px solid var(--line);
+}
+
+.verse:hover {
+  border-color: color-mix(in srgb, var(--gold) 42%, transparent);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.05) inset,
+    0 0 0 1px rgba(212, 175, 55, 0.1),
+    0 14px 34px -22px rgba(0, 0, 0, 0.95);
+}
+
+/* state tints keep the card geometry — only the edge and glow change */
+.verse.hit,
+.verse.dim,
+.verse.playing,
+.verse.ur-speaking,
+.verse.ur-next,
+.verse.ps-speaking,
+.verse.ps-next {
+  padding-inline: 24px;
+  margin-inline: 0;
+  border-radius: 16px;
+}
+
+.verse.hit {
+  background: linear-gradient(160deg, rgba(212, 175, 55, 0.16), rgba(212, 175, 55, 0.05));
+  border-color: color-mix(in srgb, var(--gold) 55%, transparent);
+}
+
+.verse.dim {
+  opacity: 0.3;
+}
+
+.verse.playing {
+  background: linear-gradient(160deg, rgba(42, 143, 107, 0.16), rgba(42, 143, 107, 0.04));
+  border-color: color-mix(in srgb, var(--green-3) 55%, transparent);
+  box-shadow: 0 0 0 1px rgba(70, 194, 150, 0.2), 0 0 26px -10px rgba(70, 194, 150, 0.7);
+}
+
+.verse.ur-speaking {
+  background: linear-gradient(160deg, rgba(192, 138, 106, 0.16), rgba(192, 138, 106, 0.04));
+  border-color: color-mix(in srgb, var(--red) 55%, transparent);
+  box-shadow: 0 0 0 1px rgba(192, 138, 106, 0.2), 0 0 26px -10px rgba(192, 138, 106, 0.7);
+}
+
+.verse.ur-next {
+  background: linear-gradient(160deg, rgba(192, 138, 106, 0.07), transparent);
+  border-color: color-mix(in srgb, var(--red) 30%, transparent);
+}
+
+.verse.ps-speaking {
+  background: linear-gradient(160deg, rgba(212, 175, 55, 0.16), rgba(212, 175, 55, 0.04));
+  border-color: color-mix(in srgb, var(--gold) 55%, transparent);
+  box-shadow: 0 0 0 1px rgba(212, 175, 55, 0.2), 0 0 26px -10px rgba(212, 175, 55, 0.7);
+}
+
+.verse.ps-next {
+  background: linear-gradient(160deg, rgba(212, 175, 55, 0.07), transparent);
+  border-color: color-mix(in srgb, var(--gold) 30%, transparent);
+}
+
+/* ---- the ayat number: a golden medallion on the left ----
+   The document is RTL, so a plain flex row would put the number on the visual
+   RIGHT. The brief asks for the left, so this one row is laid out LTR while the
+   Arabic inside it keeps its own RTL direction and right alignment. */
+.v-top {
+  direction: ltr;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.v-top .v-arabic {
+  direction: rtl;
+  text-align: right;
+}
+
+.v-num {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  padding: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-family: "Cormorant Garamond", serif;
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--gold);
+  background:
+    radial-gradient(circle at 50% 30%, rgba(212, 175, 55, 0.22), rgba(212, 175, 55, 0.06) 70%);
+  border: 1px solid color-mix(in srgb, var(--gold) 65%, transparent);
+  box-shadow:
+    0 0 0 1px rgba(212, 175, 55, 0.1),
+    0 0 16px -6px rgba(212, 175, 55, 0.8),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.verse.playing .v-num,
+.verse.ur-speaking .v-num,
+.verse.ps-speaking .v-num {
+  background: var(--gold);
+  color: var(--on-fill);
+  border-color: var(--gold);
+  box-shadow: 0 0 20px -4px rgba(212, 175, 55, 0.9);
+}
+
+/* ---- Arabic: large, clear, cream white ---- */
+.v-arabic {
+  color: var(--ar-ink);
+  font-size: var(--ar-size);
+  line-height: 2.2;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.25);
+}
+
+/* ---- translations: light cream below ---- */
+.v-urdu {
+  color: var(--ur-ink);
+  padding-inline-start: 56px;
+  padding-inline-end: 2px;
+  line-height: 2.45;
+}
+
+.v-urdu .ur-line::before {
+  background: var(--gold);
+  opacity: 0.8;
+}
+
+.v-urdu mark {
+  background: rgba(212, 175, 55, 0.42);
+  color: var(--ink);
+}
+
+.v-pashto {
+  color: var(--ps-ink);
+  padding-inline-start: 56px;
+  padding-inline-end: 2px;
+  line-height: 2.2;
+}
+
+.v-pashto .ps-line::before {
+  background: var(--gold-2);
+  opacity: 0.8;
+}
+
+.v-pashto mark {
+  background: rgba(212, 175, 55, 0.42);
+  color: var(--ink);
+}
+
+.v-actions {
+  padding-inline-start: 56px;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.v-prog {
+  padding-inline-start: 56px;
+}
+
+.v-prog .bar {
+  background: rgba(212, 175, 55, 0.16);
+}
+
+.v-prog .bar i {
+  background: linear-gradient(90deg, var(--gold), var(--gold-2));
+  box-shadow: 0 0 10px rgba(212, 175, 55, 0.6);
+}
+
+.v-prog .t {
+  color: var(--muted);
+}
+
+.ur-wait {
+  padding-inline-start: 56px;
+  color: var(--red-2);
+}
+
+.ur-wait.ps-wait {
+  color: var(--gold);
+}
+
+.v-audio-err {
+  background: rgba(212, 175, 55, 0.1);
+  border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent);
+  border-radius: 10px;
+  color: var(--ink-soft);
+}
+
+.v-audio-err button {
+  border: 1px solid var(--line-2);
+  background: transparent;
+  color: var(--gold);
+  border-radius: 999px;
+}
+
+/* --------------------------------------------------------------------------
+   9. BUTTONS — rounded, dark green, gold border, gold icons
+   -------------------------------------------------------------------------- */
+
+.v-btn,
+.surah-play,
+.ur-surah-btn,
+.ps-surah-btn {
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent);
+  background: linear-gradient(160deg, rgba(42, 143, 107, 0.16), rgba(10, 46, 37, 0.5));
+  color: var(--gold);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  transition: border-color 0.16s, color 0.16s, background 0.16s, box-shadow 0.16s, transform 0.16s;
+}
+
+.v-btn:hover,
+.surah-play:hover,
+.ur-surah-btn:hover,
+.ps-surah-btn:hover {
+  border-color: var(--gold);
+  color: var(--gold-2);
+  background: linear-gradient(160deg, rgba(42, 143, 107, 0.26), rgba(10, 46, 37, 0.6));
+  box-shadow: 0 0 0 1px rgba(212, 175, 55, 0.18), 0 8px 20px -12px rgba(212, 175, 55, 0.7);
+  transform: translateY(-1px);
+}
+
+.v-btn svg,
+.surah-play svg,
+.ur-surah-btn svg,
+.ps-surah-btn svg {
+  stroke: currentColor;
+}
+
+.v-btn .ic-play,
+.surah-play .ic-play,
+.ur-surah-btn .ic-ur,
+.ps-surah-btn .ic-ps {
+  fill: currentColor;
+  stroke: none;
+}
+
+/* playing states: solid gold, dark glyph */
+.v-btn.play-btn.playing,
+.v-btn.ur-play-btn.playing,
+.v-btn.ps-play-btn.playing,
+.surah-play.playing,
+.ur-surah-btn.playing,
+.ps-surah-btn.playing {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: var(--on-fill);
+  box-shadow: 0 0 22px -6px rgba(212, 175, 55, 0.85);
+}
+
+.v-btn.play-btn.playing:hover,
+.v-btn.ur-play-btn.playing:hover,
+.v-btn.ps-play-btn.playing:hover,
+.surah-play.playing:hover,
+.ur-surah-btn.playing:hover,
+.ps-surah-btn.playing:hover {
+  background: var(--gold-2);
+  border-color: var(--gold-2);
+  color: var(--on-fill);
+}
+
+.v-btn.copied {
+  border-color: var(--gold);
+  color: var(--gold);
+  background: rgba(212, 175, 55, 0.14);
+}
+
+/* --------------------------------------------------------------------------
+   10. PARAH MARKERS
+   -------------------------------------------------------------------------- */
+
+.parah-mark .pm-rule {
+  border-top: 1px solid color-mix(in srgb, var(--gold) 40%, transparent);
+}
+
+.parah-mark .pm-chip {
+  background: linear-gradient(160deg, rgba(212, 175, 55, 0.16), rgba(212, 175, 55, 0.05));
+  border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
+  box-shadow: 0 0 20px -10px rgba(212, 175, 55, 0.8);
+}
+
+.parah-mark .pm-num {
+  color: var(--gold);
+}
+
+.parah-mark .pm-ar {
+  color: var(--gold);
+}
+
+.parah-mark .pm-name {
+  color: var(--ink-soft);
+}
+
+.parah-mark .pm-tag {
+  background: rgba(212, 175, 55, 0.2);
+  color: var(--gold);
+}
+
+.parah-mark-end .pm-chip {
+  background: transparent;
+  border-color: color-mix(in srgb, var(--gold) 28%, transparent);
+  box-shadow: none;
+}
+
+.parah-mark-end .pm-name {
+  color: var(--muted);
+}
+
+.parah-mark-end .pm-tag {
+  color: var(--muted);
+}
+
+/* --------------------------------------------------------------------------
+   11. MISC CHROME
+   -------------------------------------------------------------------------- */
+
+.empty svg {
+  stroke: var(--line-2);
+}
+
+.empty h3 {
+  color: var(--gold);
+}
+
+.empty p {
+  color: var(--muted);
+}
+
+footer.page-foot {
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+
+footer.page-foot b {
+  color: var(--gold);
+  opacity: 0.85;
+}
+
+.toast {
+  background: linear-gradient(160deg, #123f31, #0a2e25);
+  border: 1px solid var(--gold);
+  color: var(--gold);
+  border-radius: 12px;
+  box-shadow: var(--shadow-lg), 0 0 26px -10px rgba(212, 175, 55, 0.7);
+}
+
+.to-top {
+  border: 1px solid var(--line-2);
+  background: color-mix(in srgb, #000 18%, var(--paper));
+  color: var(--gold);
+  border-radius: 14px;
+}
+
+.to-top:hover {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: var(--on-fill);
+}
+
+.scrim {
+  background: rgba(3, 16, 12, 0.62);
+}
+
+/* the app's own chrome (account chip, install button) follows the palette */
+.reader-splash {
+  background: var(--cream);
+  color: var(--ink);
+}
+
+.reader-splash-mark {
+  color: var(--gold);
+  text-shadow: 0 0 24px rgba(212, 175, 55, 0.4);
+}
+
+.reader-splash p {
+  color: var(--ink-soft);
+}
+
+.reader-spinner {
+  color: var(--gold);
+}
+
+.reader-splash-error button {
+  border: 1px solid var(--line-2);
+  background: transparent;
+  color: var(--gold);
+  border-radius: 999px;
+}
+
+.acct-btn,
+.acct-link {
+  color: var(--ink-soft);
+}
+
+.acct-btn {
+  border: 1px solid var(--line-2);
+  background: transparent;
+}
+
+.acct-btn:hover,
+.acct-link:hover {
+  border-color: var(--gold);
+  color: var(--gold);
+  background: var(--gold-soft);
+}
+
+.acct-link-strong {
+  color: var(--gold);
+}
+
+.acct-pop {
+  background: color-mix(in srgb, #000 22%, var(--paper));
+  border: 1px solid var(--line-2);
+  color: var(--ink);
+}
+
+.acct-pop-head b {
+  color: var(--gold);
+}
+
+.acct-pop-head span,
+.acct-pop-note {
+  color: var(--muted);
+}
+
+.acct-signout {
+  border: 1px solid var(--line-2);
+  background: transparent;
+  color: var(--gold);
+  border-radius: 999px;
+}
+
+.acct-signout:hover {
+  background: var(--gold-soft);
+}
+
+.acct-dot {
+  background: var(--gold);
+}
+
+.pwa-install {
+  border: 1px solid var(--line-2);
+  background: transparent;
+  color: var(--gold);
+  border-radius: 999px;
+}
+
+.pwa-install:hover {
+  border-color: var(--gold);
+  color: var(--gold-2);
+  background: var(--gold-soft);
+}
+
+.pwa-offline {
+  border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent);
+  background: var(--gold-soft);
+  color: var(--gold);
+}
+
+.pwa-offline-dot {
+  background: var(--gold);
+}
+
+.pwa-hint {
+  background: color-mix(in srgb, #000 22%, var(--paper));
+  border: 1px solid var(--line-2);
+  color: var(--ink-soft);
+}
+
+.pwa-hint b {
+  color: var(--gold);
+}
+
+/* --------------------------------------------------------------------------
+   12. RESPONSIVE TOUCHES
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 860px) {
+  aside.sidebar {
+    background: var(--cream);
+    border-inline-end: 1px solid var(--line-2);
+  }
+
+  .verse {
+    padding: 18px 16px 16px;
+    border-radius: 14px;
+  }
+
+  .verse.hit,
+  .verse.dim,
+  .verse.playing,
+  .verse.ur-speaking,
+  .verse.ur-next,
+  .verse.ps-speaking,
+  .verse.ps-next {
+    padding-inline: 16px;
+  }
+
+  .v-urdu,
+  .v-pashto,
+  .v-actions,
+  .v-prog,
+  .ur-wait {
+    padding-inline-start: 0;
+  }
+
+  .bismillah {
+    padding: 20px 18px 16px;
+    border-radius: 15px;
+  }
+}
+
+@media (max-width: 560px) {
+  .parah-chip {
+    height: 34px;
+    padding: 0 10px;
+    gap: 5px;
+  }
+
+  .parah-chip .pc-num {
+    font-size: 1.05rem;
+  }
+
+  .v-num {
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+    font-size: 0.74rem;
+  }
+
+  .verse {
+    padding: 16px 13px 14px;
+    margin-bottom: 11px;
+  }
+
+  .verse.hit,
+  .verse.dim,
+  .verse.playing,
+  .verse.ur-speaking,
+  .verse.ur-next,
+  .verse.ps-speaking,
+  .verse.ps-next {
+    padding-inline: 13px;
+  }
+
+  .bismillah {
+    font-size: 1.5rem;
+    padding: 18px 14px 14px;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   13. PRINT — the luxury theme must not reach paper.
+   Specificity 0,1,1 so it beats the palette blocks above, and it comes last
+   in the cascade so it also beats quran-reader.css's own print block.
+   -------------------------------------------------------------------------- */
+
+@media print {
+  html,
+  html[data-theme="light"],
+  html[data-theme="dark"] {
+    --cream: #fff;
+    --cream-2: #fff;
+    --paper: #fff;
+    --ink: #000;
+    --ink-soft: #1f1f1f;
+    --muted: #555;
+    --green: #000;
+    --green-2: #000;
+    --green-3: #000;
+    --gold: #000;
+    --gold-2: #000;
+    --gold-soft: #fff;
+    --ar-ink: #000;
+    --ur-ink: #1f1f1f;
+    --ps-ink: #1f1f1f;
+    --red: #000;
+    --red-2: #000;
+    --red-soft: #fff;
+    --yellow: #fff;
+    --yellow-soft: #fff;
+    --on-fill: #fff;
+    --line: #c8c8c8;
+    --line-2: #b4b4b4;
+    --shadow: none;
+    --shadow-lg: none;
+  }
+
+  #quran-reader-root {
+    background: #fff !important;
+  }
+
+  #quran-reader-root::before {
+    display: none !important;
+  }
+
+  /* verses go back to plain ruled text on paper */
+  .verse,
+  .verse:first-of-type,
+  .verse.hit,
+  .verse.dim,
+  .verse.playing,
+  .verse.ur-speaking,
+  .verse.ur-next,
+  .verse.ps-speaking,
+  .verse.ps-next {
+    background: none !important;
+    border: 0 !important;
+    border-top: 0.5pt solid #d8d8d8 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    margin: 0 !important;
+    padding: 3mm 0 !important;
+  }
+
+  .verse:first-of-type {
+    border-top: 0 !important;
+  }
+
+  .v-num {
+    width: auto !important;
+    height: auto !important;
+    min-width: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: none !important;
+    box-shadow: none !important;
+    color: #555 !important;
+    font-family: inherit !important;
+    font-size: 8pt !important;
+    font-weight: 600 !important;
+  }
+
+  .bismillah {
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: none !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    color: #000 !important;
+    max-width: none !important;
+    padding: 3mm 0 1mm !important;
+    margin: 0 !important;
+  }
+
+  .bismillah::after {
+    display: none !important;
+  }
+
+  .bismillah-ur {
+    color: #1f1f1f !important;
+    opacity: 1 !important;
+  }
+
+  .parah-mark .pm-chip {
+    background: none !important;
+    box-shadow: none !important;
+    border: 0.5pt solid #999 !important;
+    border-radius: 0 !important;
+  }
+
+  .parah-mark .pm-num,
+  .parah-mark .pm-ar {
+    color: #000 !important;
+  }
+
+  .parah-mark .pm-name {
+    color: #1f1f1f !important;
+  }
+
+  .parah-mark .pm-tag {
+    color: #555 !important;
+    background: none !important;
+  }
+
+  .surah-badge b,
+  .surah-titles h2,
+  .surah-ar-name {
+    color: #000 !important;
+    text-shadow: none !important;
+  }
+
+  .surah-badge svg path {
+    stroke: #999 !important;
+  }
+
+  .meta .tag {
+    background: none !important;
+    border: 0.5pt solid #999 !important;
+    color: #333 !important;
+  }
+
+  .hero,
+  .continue-bar,
+  .search-note,
+  .voice-note,
+  .toast,
+  .to-top {
+    background: none !important;
+    box-shadow: none !important;
+  }
+}

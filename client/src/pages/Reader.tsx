@@ -11,6 +11,10 @@
 // as if they had always been on this device. No second apply path, no flicker.
 import { useEffect, useRef, useState } from "react";
 import "../quran-reader.css";
+// Presentation only: re-points the reader's palette at the emerald/gold theme
+// and restyles its surfaces. Loaded after the reader's own sheet so it wins the
+// cascade; it adds no markup and no behaviour.
+import "../reader/luxury-theme.css";
 import "../reader/reader-shell.css";
 import "../reader/pwa.css";
 import { mountReader, type Corpus } from "../reader/reader-runtime";
