@@ -573,8 +573,9 @@ html:not(.ps-on) #psFsRow .stepper button{cursor:not-allowed}
 }
 .v-audio-err button:hover{background:var(--cream-2)}
 
-/* ---- urdu translation speech (Web Speech API) ---- */
+/* ---- urdu translation audio (Shamshad Ali Khan MP3) ---- */
 .v-btn.ur-play-btn{min-width:88px}
+.v-btn.ur-play-btn.loading{opacity:.65;cursor:progress}
 .v-btn.ur-play-btn:hover{border-color:var(--red-2);color:var(--red);background:color-mix(in srgb,var(--red) 7%,var(--paper))}
 .v-btn.ur-play-btn.playing{border-color:var(--red);color:var(--on-fill);background:var(--red)}
 .v-btn.ur-play-btn.playing:hover{background:var(--red-2);border-color:var(--red-2);color:var(--on-fill)}

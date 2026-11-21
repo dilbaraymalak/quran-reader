@@ -970,59 +970,34 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
   }
 
   /* ============================================================
-     URDU TRANSLATION AUDIO — Web Speech API (ur-PK)
-     There are no public per-verse Urdu translation recordings, so the
-     translation is spoken with the device's own Urdu voice. Independent
-     of the Arabic recitation engine above; the two never overlap.
+     URDU TRANSLATION AUDIO — Shamshad Ali Khan MP3 recordings
+     Real per-verse recordings, not device speech. everyayah publishes the
+     complete 6,236-verse Urdu tarjuma as 46 kbps MP3s, one file per ayah,
+     named SSSAAA.mp3 exactly like the Arabic recitation set. Independent of
+     the Arabic engine above; the two never sound at once.
      ============================================================ */
   const synth = ('speechSynthesis' in window) ? window.speechSynthesis : null;
-  let urVoice = null;            // cached best Urdu voice
+  const UR_BASE = 'https://everyayah.com/data/translations/urdu_shamshad_ali_khan_46kbps/';
+  const UR_BASE_ALT = 'https://www.everyayah.com/data/translations/urdu_shamshad_ali_khan_46kbps/';
+  const urAudio = new Audio();
+  urAudio.preload = 'none';
   let urPlaying = false;         // is the Urdu reader active
-  let urUtter = null;            // current SpeechSynthesisUtterance
-  let urKey = null;              // "surahIndex:verseIndex" being spoken
-  let urVerse = null;            // .verse element being spoken
+  let urKey = null;              // "surah:verseIndex" being played
+  let urVerse = null;            // .verse element being played
   let urAll = false;             // continuous mode
-  let urAllSurah = null;         // surah display index in continuous mode
-  let urToken = 0;               // invalidates stale utterance callbacks
+  let urAllSurah = null;         // surah number in continuous mode
+  let urToken = 0;               // invalidates stale playback callbacks
+  let urLoadToken = 0;           // guards stale source-fallback chains
   let urPauseSec = 2;            // silence between verses in continuous mode
   let urPauseTimer = null;       // setTimeout handle for the gap
   let urPauseTick = null;        // countdown interval
   let urNextVerse = null;        // .verse queued behind the gap
 
-  function urduVoices(){
-    if(!synth) return [];
-    try{
-      return (synth.getVoices() || []).filter(v => /^ur([-_]|$)/i.test(v.lang || ''));
-    }catch(e){ return []; }
-  }
-  /* Any voice that can actually pronounce Urdu script. Chrome silently DROPS an
-     utterance whose lang has no installed voice, so a missing ur-PK voice must
-     never be left on the utterance — we fall back to a voice that exists. */
-  function anyVoice(){
-    if(!synth) return null;
-    let list = [];
-    try{ list = synth.getVoices() || []; }catch(e){ return null; }
-    if(!list.length) return null;
-    // prefer a South-Asian voice: closest phoneme set to Urdu
-    const pref = [/^hi([-_]|$)/i, /^ur([-_]|$)/i, /^bn([-_]|$)/i, /^pa([-_]|$)/i, /^fa([-_]|$)/i];
-    for(const re of pref){
-      const hit = list.find(v => re.test(v.lang || ''));
-      if(hit) return hit;
-    }
-    return list.find(v => v.localService) || list[0];
-  }
-  function pickUrduVoice(){
-    const list = urduVoices();
-    if(!list.length) return null;
-    // prefer an on-device voice: no network, no first-word clipping
-    return list.find(v => v.localService) || list[0];
-  }
-  /* the voice we will actually speak with, plus whether it is a real Urdu voice */
-  function resolveVoice(){
-    const ur = urVoice || pickUrduVoice();
-    if(ur) return {voice: ur, urdu: true};
-    const any = anyVoice();
-    return {voice: any, urdu: false};
+  /* The same file on both hostnames: the second is a fallback for a DNS or
+     CDN hiccup on the first, so one bad host cannot silence the reader. */
+  function urduUrls(real, ayah){
+    const p = String(real).padStart(3,'0') + String(ayah).padStart(3,'0') + '.mp3';
+    return [UR_BASE + p, UR_BASE_ALT + p];
   }
   function urBtnFor(key){ ensureBody(+String(key).split(':')[0]); return document.querySelector(`.ur-play-btn[data-ur="${key}"]`); }
 
@@ -1030,7 +1005,11 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
     if(!el) return;
     el.classList.remove('ur-speaking');
     const b = el.querySelector('.ur-play-btn');
-    if(b) b.classList.remove('playing');
+    if(b){
+      b.classList.remove('playing', 'loading');
+      const lbl = b.querySelector('span');
+      if(lbl) lbl.textContent = 'اردو';
+    }
   }
   function syncUrAll(){
     const b = $('#urAllBtn');
@@ -1048,9 +1027,9 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
   }
   function stopUrdu(keepMode){
     urToken++;
+    urLoadToken++;
     clearPauseTimer();
-    if(synth){ try{ synth.cancel(); }catch(e){} }
-    urUtter = null;
+    try{ urAudio.pause(); urAudio.currentTime = 0; }catch(e){}
     if(urVerse) resetUrVerse(urVerse);
     urVerse = null; urKey = null; urPlaying = false;
     if(!keepMode){ urAll = false; urAllSurah = null; }
@@ -1058,6 +1037,25 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
     if(!keepMode) document.querySelectorAll('.ur-surah-btn.playing').forEach(b => b.classList.remove('playing'));
   }
 
+  /* the MP3 actually started: swap the loading label for the stop label */
+  urAudio.addEventListener('playing', () => {
+    if(!urPlaying || !urKey) return;
+    const b = urBtnFor(urKey);
+    if(!b) return;
+    b.classList.remove('loading');
+    const lbl = b.querySelector('span');
+    if(lbl) lbl.textContent = 'روکیں';
+  });
+  /* one verse finished: chain in continuous mode, otherwise clear the state */
+  urAudio.addEventListener('ended', () => {
+    if(!urPlaying) return;
+    if(urAll){ advanceUrdu(); return; }
+    stopUrdu();
+  });
+
+  /* The Urdu audio is a real MP3, so the only failure worth explaining is the
+     file not arriving — a dropped connection, or a network that blocks the
+     CDN. The message says that plainly and offers a retry. */
   function showVoiceNote(kind, voice){
     voiceNoteLang = 'ur';
     const note = $('#voiceNote'), txt = $('#voiceNoteText');
@@ -1065,16 +1063,12 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
     if(kind === 'fallback'){
       const nm = voice ? (voice.name + ' — ' + voice.lang) : 'ڈیفالٹ آواز';
       txt.innerHTML = '<b>اردو آواز نہیں ملی — متبادل آواز سے پڑھا جا رہا ہے۔</b> '
-        + 'اس آلے پر اردو (ur-PK) وائس نہیں لگی، اس لیے ترجمہ <b>' + esc(nm) + '</b> سے سنایا جا رہا ہے۔ '
-        + 'آواز چلے گی مگر تلفظ اردو جیسا نہیں ہوگا۔ بہتر تلفظ کے لیے سسٹم کی زبانوں میں اردو شامل کریں۔';
+        + 'اس آلے پر اردو (ur-PK) وائس نہیں لگی، اس لیے ترجمہ <b>' + esc(nm) + '</b> سے سنایا جا رہا ہے۔';
       note.classList.add('on');
       return;
     }
-    if(kind === 'unsupported'){
-      txt.innerHTML = '<b>\u0627\u0633 \u0628\u0631\u0627\u0624\u0632\u0631 \u0645\u06cc\u06ba \u0622\u0648\u0627\u0632 \u062f\u0633\u062a\u06cc\u0627\u0628 \u0646\u06c1\u06cc\u06ba\u06d4</b> \u0627\u0631\u062f\u0648 \u062a\u0631\u062c\u0645\u06c1 \u0633\u0646\u0646\u06d2 \u06a9\u06d2 \u0644\u06cc\u06d2 Chrome\u060c Edge \u06cc\u0627 Safari \u06a9\u0627 \u062c\u062f\u06cc\u062f \u0648\u0631\u0698\u0646 \u0627\u0633\u062a\u0639\u0645\u0627\u0644 \u06a9\u0631\u06cc\u06ba\u06d4';
-    } else {
-      txt.innerHTML = '<b>\u0627\u0631\u062f\u0648 \u0622\u0648\u0627\u0632 \u0646\u06c1\u06cc\u06ba \u0645\u0644\u06cc\u06d4</b> \u0627\u0633 \u0622\u0644\u06d2 \u067e\u0631 \u0627\u0631\u062f\u0648 (ur-PK) \u0648\u0627\u0626\u0633 \u0646\u06c1\u06cc\u06ba \u0644\u06af\u06cc \u06c1\u0648\u0626\u06cc\u060c \u0627\u0633 \u0644\u06cc\u06d2 \u062a\u0644\u0641\u0638 \u062f\u0631\u0633\u062a \u0646\u06c1\u06cc\u06ba \u06c1\u0648 \u0633\u06a9\u062a\u0627\u06d4 \u0633\u0633\u0679\u0645 \u06a9\u06cc \u0632\u0628\u0627\u0646\u0648\u06ba \u0645\u06cc\u06ba \u0627\u0631\u062f\u0648 \u0634\u0627\u0645\u0644 \u06a9\u0631\u06cc\u06ba\u060c \u067e\u06be\u0631 \u062f\u0648\u0628\u0627\u0631\u06c1 \u06a9\u0648\u0634\u0634 \u06a9\u0631\u06cc\u06ba\u06d4';
-    }
+    txt.innerHTML = '<b>اردو ترجمے کی آواز لوڈ نہیں ہو سکی۔</b> '
+      + 'شامشاد علی خان کی اردو ترجمہ ریکارڈنگ انٹرنیٹ سے آتی ہے۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
     note.classList.add('on');
   }
   const voiceNoteRetry = $('#voiceNoteRetry');
@@ -1092,23 +1086,10 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
         }
         return;
       }
-      urVoice = pickUrduVoice();
-      if(urVoice){
-        $('#voiceNote').classList.remove('on');
-        showToast('\u0627\u0631\u062f\u0648 \u0622\u0648\u0627\u0632 \u0645\u0644 \u06af\u0626\u06cc');
-      } else {
-        const any = anyVoice();
-        if(any) showVoiceNote('fallback', any);
-        else showVoiceNote('unsupported');
-      }
+      // Urdu: retry the verse that failed, from the MP3 source
+      $('#voiceNote').classList.remove('on');
+      if(urKey) speakUrdu(urKey, {scroll:false});
     });
-  }
-  // voices resolve asynchronously in Chrome
-  if(synth){
-    const warm = () => { try{ synth.getVoices(); }catch(e){} urVoice = pickUrduVoice(); };
-    warm();
-    if(typeof synth.addEventListener === 'function') synth.addEventListener('voiceschanged', warm);
-    else synth.onvoiceschanged = warm;
   }
 
   /* Chrome (and Chromium-based Edge) silently DROP an utterance when cancel()
@@ -1129,93 +1110,78 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
     }, 60);
   }
 
-  /* speak one verse's translation; onEnd decides whether to chain */
+  /* Play one verse's Urdu translation from its MP3.
+
+     The source chain mirrors the Arabic engine: try the primary host, then the
+     same file on the alternate hostname, then give up with a visible error.
+     `urLoadToken` guards the chain so a fast second click cannot let a stale
+     attempt start playing over the new one. */
   function speakUrdu(key, opts){
     opts = opts || {};
     const btn = urBtnFor(key);
     if(!btn) { stopUrdu(); return; }
-    if(!synth){ showVoiceNote('unsupported'); stopUrdu(); return; }
 
-    // the Arabic recitation must not sound underneath
+    // the Arabic recitation and the Pashto reader must not sound underneath
     if(curState !== 'idle' || curKey) stopAudio();
     if(psPlaying) stopPashto();
 
     const verse = btn.closest('.verse');
-    const text = btn.dataset.urText || '';
+    const parts = String(key).split(':');
+    const real = +parts[0];
+    const ayah = +parts[1] + 1;      // data-ur stores a 0-based verse index
     const token = ++urToken;
 
-    // clear the previous utterance silently (its onend must not chain)
-    try{ synth.cancel(); }catch(e){}
+    // clear the previous verse silently (its 'ended' must not chain)
+    try{ urAudio.pause(); urAudio.currentTime = 0; }catch(e){}
     clearPauseTimer();
     if(urVerse && urVerse !== verse) resetUrVerse(urVerse);
-    urUtter = null;
 
     urKey = key; urVerse = verse; urPlaying = true;
     verse.classList.add('ur-speaking');
-    btn.classList.add('playing');
+    btn.classList.add('playing', 'loading');
+    const lbl = btn.querySelector('span');
+    if(lbl) lbl.textContent = 'لوڈ…';
 
     if(opts.scroll !== false && !onScreen(verse)){
       verse.scrollIntoView({behavior:'smooth', block:'center'});
     }
 
-    const u = new SpeechSynthesisUtterance(text);
-    /* CRITICAL: only set lang to ur-PK when an Urdu voice really exists.
-       Chrome drops an utterance whose lang has no matching voice — that is why
-       the reader appeared to do nothing. With no Urdu voice we keep the default
-       lang and speak through a fallback voice, and say so. */
-    const rv = resolveVoice();
-    if(rv.urdu){
-      u.lang = 'ur-PK';
-      u.voice = rv.voice;
-    } else if(rv.voice){
-      u.voice = rv.voice;
-      u.lang = rv.voice.lang || 'en-US';
-      showVoiceNote('fallback', rv.voice);
-    } else {
-      /* no voices at all yet — leave lang unset so the engine uses its default */
-      showVoiceNote('fallback', null);
-    }
-    u.rate = 0.9; u.pitch = 1; u.volume = 1;
-    urUtter = u;
+    const urls = urduUrls(real, ayah);
+    const loadToken = ++urLoadToken;
+    let attempt = 0;
 
-    // did the engine actually begin? the watchdog below must not kill a
-    // chain just because an engine reports speaking=false while it talks
-    let started = false;
-    u.onstart = () => { started = true; };
-
-    const finish = () => {
+    const fail = () => {
       if(token !== urToken) return;
-      if(urAll){ advanceUrdu(); return; }
       stopUrdu();
+      showVoiceNote('error');
+      showToast('اردو ترجمے کی آواز لوڈ نہیں ہو سکی');
     };
-    u.onend = finish;
-
-    u.onerror = ev => {
+    /* the browser's autoplay policy is not a load failure — say so instead of
+       showing a network error the user cannot act on */
+    const blocked = () => {
       if(token !== urToken) return;
-      const kind = ev && ev.error;
-      // cancel() and a new speak() both surface as interrupted/canceled
-      if(kind === 'interrupted' || kind === 'canceled') return;
       stopUrdu();
-      showToast('\u0627\u0631\u062f\u0648 \u0622\u0648\u0627\u0632 \u062f\u0633\u062a\u06cc\u0627\u0628 \u0646\u06c1\u06cc\u06ba');
-      showVoiceNote('unsupported');
+      showToast('آواز چلانے کے لیے دوبارہ دبائیں');
     };
 
-    speakDeferred(u, () => token === urToken, () => {
-      stopUrdu();
-      showVoiceNote('unsupported');
-    });
-    // some engines accept speak() then never start: don't leave the button stuck.
-    // A longer grace period matters on engines that queue the utterance first.
-    setTimeout(() => {
-      if(token !== urToken) return;
-      if(started) return;              // it is speaking; leave it alone
-      let active = false;
-      try{ active = synth.speaking || synth.pending; }catch(e){ active = false; }
-      if(!active){
-        stopUrdu();
-        showVoiceNote('unsupported');
-      }
-    }, 4000);
+    const tryNext = () => {
+      if(token !== urToken || loadToken !== urLoadToken) return;
+      if(attempt >= urls.length){ fail(); return; }
+      const my = attempt++;
+      let done = false;
+      const next = ev => {
+        if(done) return; done = true;
+        if(token !== urToken || loadToken !== urLoadToken) return;
+        if(ev && ev.name === 'NotAllowedError'){ blocked(); return; }
+        tryNext();
+      };
+      urAudio.onerror = () => next(null);
+      urAudio.src = urls[my];
+      urAudio.load();
+      const p = urAudio.play();
+      if(p && p.catch) p.catch(next);
+    };
+    tryNext();
   }
 
   function onScreen(el){
