@@ -150,6 +150,35 @@ header.top{
 .icon-btn.active{background:var(--green);border-color:var(--green);color:var(--on-fill)}
 .menu-btn{display:none}
 
+/* ============ CURRENT PARAH CHIP (top bar) ============ */
+.parah-chip{
+  display:inline-flex;align-items:center;gap:6px;flex-shrink:0;
+  height:38px;padding:0 12px;border-radius:9px;
+  border:1px solid color-mix(in srgb,var(--gold) 38%,var(--line-2));
+  background:color-mix(in srgb,var(--gold) 9%,var(--paper));
+  color:var(--ink);font-family:inherit;font-size:.74rem;font-weight:600;
+  cursor:pointer;transition:.18s;font-variant-numeric:tabular-nums;
+  white-space:nowrap;
+}
+.parah-chip:hover{
+  border-color:var(--gold);background:color-mix(in srgb,var(--gold) 16%,var(--paper));
+}
+.parah-chip .pc-lbl{color:var(--muted);font-size:.68rem;font-weight:500;letter-spacing:.02em}
+.parah-chip .pc-num{
+  font-family:'Cormorant Garamond',serif;font-size:1rem;font-weight:700;
+  color:var(--gold);line-height:1;
+}
+.parah-chip .pc-name{
+  font-family:'Noto Nastaliq Urdu',serif;font-size:.78rem;color:var(--ink-soft);
+  max-width:9em;overflow:hidden;text-overflow:ellipsis;line-height:1.9;
+}
+/* a short flash when the reader crosses into another parah */
+.parah-chip.tick{animation:parahTick .55s ease}
+@keyframes parahTick{
+  0%{background:color-mix(in srgb,var(--gold) 34%,var(--paper));border-color:var(--gold)}
+  100%{background:color-mix(in srgb,var(--gold) 9%,var(--paper))}
+}
+
 /* pause-between-verses control (Urdu reader) */
 .pause-wrap{position:relative;flex-shrink:0}
 .pause-btn{
@@ -325,6 +354,57 @@ aside.sidebar::-webkit-scrollbar-thumb{background:var(--line-2);border-radius:4p
 }
 .juz-link .sl-name{font-size:.82rem}
 .juz-link .sl-ar{font-size:.95rem}
+
+/* ============ PARAH BOUNDARY MARKERS (in the text) ============
+   Drawn in the flow between two verses so it can never overlap the Quran text,
+   and so a print export keeps it on the page it belongs to. */
+.parah-mark{
+  display:flex;align-items:center;gap:12px;
+  margin:6px 0;padding:0;
+  break-inside:avoid;page-break-inside:avoid;
+}
+.parah-mark .pm-rule{
+  flex:1;height:0;border-top:1px solid color-mix(in srgb,var(--gold) 45%,var(--line));
+}
+.parah-mark .pm-chip{
+  display:inline-flex;align-items:center;gap:9px;flex-shrink:0;
+  padding:7px 14px;border-radius:999px;
+  background:color-mix(in srgb,var(--gold) 10%,var(--paper));
+  border:1px solid color-mix(in srgb,var(--gold) 42%,var(--line-2));
+  color:var(--ink);
+}
+.parah-mark .pm-num{
+  font-family:'Cormorant Garamond',serif;font-size:.92rem;font-weight:700;
+  color:var(--gold);font-variant-numeric:tabular-nums;letter-spacing:.01em;
+  white-space:nowrap;
+}
+.parah-mark .pm-ar{
+  font-family:'Amiri',serif;font-style:normal;font-size:1.02rem;
+  color:var(--ar-ink);line-height:1;
+}
+.parah-mark .pm-name{
+  font-family:'Noto Nastaliq Urdu',serif;font-size:.8rem;color:var(--ink-soft);
+  line-height:1.9;
+}
+.parah-mark .pm-tag{
+  font-size:.62rem;font-weight:600;letter-spacing:.06em;
+  padding:1px 7px;border-radius:20px;
+  background:color-mix(in srgb,var(--gold) 20%,transparent);
+  color:var(--gold);white-space:nowrap;
+}
+/* the closing marker is deliberately quieter than the opening one */
+.parah-mark-end .pm-chip{
+  padding:5px 12px;
+  background:transparent;
+  border-style:dashed;
+  border-color:color-mix(in srgb,var(--gold) 28%,var(--line));
+}
+.parah-mark-end .pm-name{font-size:.74rem;color:var(--muted)}
+.parah-mark-end .pm-tag{
+  background:transparent;
+  color:var(--muted);
+  padding:0;
+}
 
 /* ============ MAIN ============ */
 main.reader-main{padding:0 0 80px;min-width:0}
@@ -727,6 +807,8 @@ footer.page-foot b{color:var(--ink-soft);font-weight:600}
   html[dir="rtl"] aside.sidebar{transform:translateX(102%)}
   aside.sidebar.open{transform:translateX(0)!important}
   .menu-btn{display:grid}
+  /* the chip keeps its number on tablets but drops the parah name */
+  .parah-chip .pc-name{display:none}
   .scrim{
     position:fixed;inset:0;background:rgba(15,25,20,.45);z-index:110;
     opacity:0;pointer-events:none;transition:.3s;backdrop-filter:blur(2px);
@@ -753,6 +835,13 @@ footer.page-foot b{color:var(--ink-soft);font-weight:600}
   .brand-mark{width:34px;height:34px}
   .brand-text b{font-size:1rem}
   .top-tools{gap:3px;margin-inline-start:auto}
+  /* phones: the chip shrinks to "parah N" so the tool row still fits */
+  .parah-chip{height:32px;padding:0 8px;gap:4px}
+  .parah-chip .pc-lbl{display:none}
+  .parah-chip .pc-num{font-size:.9rem}
+  .parah-mark .pm-chip{padding:6px 10px;gap:6px;flex-wrap:wrap;justify-content:center}
+  .parah-mark .pm-name{font-size:.74rem}
+  .parah-mark .pm-ar{font-size:.94rem}
   .icon-btn{width:32px;height:32px}
   .icon-btn svg{width:16px;height:16px}
   .pause-btn{height:32px;padding:0 7px;font-size:.68rem;gap:3px}
@@ -853,10 +942,26 @@ footer.page-foot b{color:var(--ink-soft);font-weight:600}
   .continue-bar, .search-note, .voice-note,
   .hero, footer.page-foot, .empty,
   .toast, .to-top, .print-btn, .print-pop, .menu-btn,
+  .parah-chip,
   .surah-tools, .v-actions, .v-prog, .ur-wait, .v-audio-err,
   .lang-btn{
     display:none !important;
   }
+
+  /* ---- parah markers on paper ----
+     Kept, not hidden: on a printed mushaf the ajza boundaries are exactly what a
+     reader needs. Rendered in plain ink so they read as part of the text. */
+  .parah-mark{ gap:4mm !important; margin:3mm 0 !important; }
+  .parah-mark .pm-rule{ border-top:0.5pt solid #999 !important; }
+  .parah-mark .pm-chip{
+    background:none !important; border:0.5pt solid #999 !important;
+    border-radius:0 !important; padding:1mm 3mm !important; gap:3mm !important;
+  }
+  .parah-mark .pm-num{ color:#000 !important; font-size:10pt !important; }
+  .parah-mark .pm-ar{ color:#000 !important; font-size:11pt !important; }
+  .parah-mark .pm-name{ color:#1f1f1f !important; font-size:9pt !important; }
+  .parah-mark .pm-tag{ color:#555 !important; background:none !important; font-size:8pt !important; }
+  .parah-mark-end .pm-chip{ border-style:dashed !important; }
 
   /* ---- layout: one column, no sidebar gutter ---- */
   .shell{ display:block !important; max-width:none !important; }

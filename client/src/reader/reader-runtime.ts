@@ -27,6 +27,12 @@ const READER_BODY = `
       </div>
     </div>
 
+    <div class="parah-chip" id="parahChip" role="status" aria-live="polite" title="\u0645\u0648\u062c\u0648\u062f\u06c1 \u067e\u0627\u0631\u06c1">
+      <span class="pc-lbl">\u067e\u0627\u0631\u06c1</span>
+      <b class="pc-num" id="parahChipNum">\u06f1</b>
+      <span class="pc-name" id="parahChipName">\u0627\u0644\u0645</span>
+    </div>
+
     <div class="search-wrap">
       <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
       <input type="search" id="search" placeholder="اردو ترجمے میں تلاش کریں…" aria-label="اردو ترجمے میں تلاش" autocomplete="off">
@@ -240,6 +246,9 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
     };
   });
   let PASHTO_PS = CORPUS.pashto;
+  /* the 30 ajza, filled in by renderSurahs() — declared here so the verse
+     renderer and the parah chip can both see it */
+  let JUZ = [];
 
 
   /* ============================================================
@@ -310,6 +319,89 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
     return refined.length ? refined : [t];
   }
 
+  /* ---------- PARAH (JUZ) BOUNDARIES ----------
+     The 30 ajza are contiguous, so which one a verse belongs to can be found by
+     counting verses rather than by scanning the table on every lookup.
+     PARAH_START_ORD holds the 0-based ordinal (in the whole Quran) of each
+     parah's first verse; a verse's ordinal is its surah's offset plus its ayah
+     index. The sidebar table stays the single place the boundaries are written
+     down, so the markers, the chip and the sidebar can never drift apart. */
+  const VERSE_OFF = {};       // surah number -> verses before it
+  const PARAH_START_ORD = []; // ordinal of each parah's first verse
+  const PARAH_AT = {};        // "surah:ayah" -> {start?: n, end?: n}
+  function parahKey(s, a){ return s + ':' + a; }
+
+  function primeParahData(){
+    let acc = 0;
+    SURAHS.forEach(s => { VERSE_OFF[s.n] = acc; acc += s.verses.length; });
+    PARAH_START_ORD.length = 0;
+    Object.keys(PARAH_AT).forEach(k => delete PARAH_AT[k]);
+    JUZ.forEach(j => {
+      const [n, , , s, a, es, ea] = j;
+      PARAH_START_ORD.push((VERSE_OFF[s] || 0) + a - 1);
+      const k1 = parahKey(s, a);
+      PARAH_AT[k1] = Object.assign(PARAH_AT[k1] || {}, {start: n});
+      const k2 = parahKey(es, ea);
+      PARAH_AT[k2] = Object.assign(PARAH_AT[k2] || {}, {end: n});
+    });
+  }
+
+  function parahInfo(n){ return JUZ.find(j => j[0] === n) || null; }
+
+  function parahForVerse(surahN, ayah){
+    const ord = (VERSE_OFF[surahN] || 0) + ayah - 1;
+    for(let i = PARAH_START_ORD.length - 1; i >= 0; i--){
+      if(ord >= PARAH_START_ORD[i]) return JUZ[i][0];
+    }
+    return 1;
+  }
+
+  /* Arabic-Indic digits, so a parah number matches the page's own numerals */
+  function toIndic(n){
+    return String(n).replace(/[0-9]/g, d => '\u06f0\u06f1\u06f2\u06f3\u06f4\u06f5\u06f6\u06f7\u06f8\u06f9'[+d]);
+  }
+
+  /* The divider drawn in the text at a parah's first and last verse. Kept in
+     the flow (not absolutely positioned) so it cannot overlap the Quran text
+     and so a print export keeps it on the page it belongs to. */
+  function parahMarkHTML(n, kind){
+    const j = parahInfo(n);
+    if(!j) return '';
+    if(kind === 'start'){
+      /* Many parahs are named by their opening words, and the Arabic and Urdu
+         spellings then differ only in letter forms that look identical on the
+         page (Arabic yeh U+064A vs Farsi yeh U+06CC, kaf U+0643 vs U+06A9).
+         Comparing the raw strings misses those, so the name printed twice and
+         read as a stutter. Compare a normalised form instead. */
+      const norm = t => t
+        .replace(/[\u064A\u0649]/g, '\u06CC')
+        .replace(/\u0643/g, '\u06A9')
+        .replace(/\u06C1/g, '\u0647')
+        .replace(/[\u064B-\u0652\u0670\u06D6-\u06ED]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      const arName = norm(j[1]) === norm(j[2]) ? '' : `<i class="pm-ar" dir="rtl">${esc(j[1])}</i>`;
+      return `<div class="parah-mark parah-mark-start" data-parah="${n}" id="parah-start-${n}">
+        <span class="pm-rule" aria-hidden="true"></span>
+        <span class="pm-chip">
+          <b class="pm-num">\u067e\u0627\u0631\u06c1 ${toIndic(n)}</b>
+          ${arName}
+          <span class="pm-name">${esc(j[2])}</span>
+          <span class="pm-tag">\u0634\u0631\u0648\u0639</span>
+        </span>
+        <span class="pm-rule" aria-hidden="true"></span>
+      </div>`;
+    }
+    return `<div class="parah-mark parah-mark-end" data-parah="${n}" id="parah-end-${n}">
+      <span class="pm-rule" aria-hidden="true"></span>
+      <span class="pm-chip">
+        <span class="pm-tag">\u0627\u062e\u062a\u062a\u0627\u0645</span>
+        <span class="pm-name">\u067e\u0627\u0631\u06c1 ${toIndic(n)} \u2014 ${esc(j[2])}</span>
+      </span>
+      <span class="pm-rule" aria-hidden="true"></span>
+    </div>`;
+  }
+
   function renderSurahs(){
     let html = '';
     SURAHS.forEach((s, si) => {
@@ -363,7 +455,7 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
     /* The 30 parahs (ajza). Each entry is [number, arabic name, urdu name,
        first surah, first ayah, last surah, last ayah] — the boundaries are the
        canonical juz divisions, so a parah link lands on its true first verse. */
-    const JUZ = [
+    JUZ = [
       [1,"الم","الم",1,1,2,141],[2,"سَيَقُولُ","سَیَقُولُ",2,142,2,252],
       [3,"تِلْكَ الرُّسُلُ","تِلْکَ الرُّسُلُ",2,253,3,92],[4,"لَنْ تَنَالُوا","لَنْ تَنَالُوا",3,93,4,23],
       [5,"وَالْمُحْصَنَاتُ","وَالْمُحْصَنَاتُ",4,24,4,147],[6,"لَا يُحِبُّ اللَّهُ","لَا یُحِبُّ اللہ",4,148,5,81],
@@ -380,6 +472,7 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
       [27,"قَالَ فَمَا خَطْبُكُمْ","قَالَ فَمَا خَطْبُکُمْ",51,31,57,29],[28,"قَدْ سَمِعَ اللَّهُ","قَدْ سَمِعَ اللہ",58,1,66,12],
       [29,"تَبَارَكَ الَّذِي","تَبَارَکَ الَّذِی",67,1,77,50],[30,"عَمَّ يَتَسَاءَلُونَ","عَمَّ یَتَسَاءَلُونَ",78,1,114,6]
     ];
+    primeParahData();
     let lh = '';
     /* parah (juz) index first — 30 entries, each jumping to its first verse */
     lh += `<div class="side-group-label">پارے (۳۰)</div>`;
@@ -433,6 +526,10 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
       const ayah = vi + 1;
       const vAr = v[0], vUr = v[1];
       const vPs = (PASHTO_PS[s.n] || [])[vi] || '';
+      /* a parah boundary is marked IN the text, so the reader can see where
+         each of the 30 ajza opens and closes without leaving the page */
+      const bounds = PARAH_AT[parahKey(s.n, ayah)];
+      if(bounds && bounds.start) h += parahMarkHTML(bounds.start, 'start');
       h += `<article class="verse" data-surah="${s.n}" data-verse="${ayah}" data-real="${s.n}" data-ayah="${ayah}" data-urdu="${esc(vUr)}">
         <div class="v-top">
           <div class="v-num">${vnum}</div>
@@ -480,6 +577,7 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
           <button data-retry="${s.n}:${ayah}">دوبارہ کوشش</button>
         </div>
       </article>`;
+      if(bounds && bounds.end) h += parahMarkHTML(bounds.end, 'end');
     });
     return h;
   }
@@ -848,7 +946,10 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
   function advance(real, ayah){
     const el = verseEl(real, ayah);
     if(!el){ stopAudio(); return; }
-    const next = el.nextElementSibling;
+    /* a parah marker can sit between two verses, so step past anything that is
+       not a verse rather than stopping the chain at a parah boundary */
+    let next = el.nextElementSibling;
+    while(next && !next.classList.contains('verse')) next = next.nextElementSibling;
     if(next && next.classList.contains('verse')) loadAndPlay(+next.dataset.real, +next.dataset.ayah, {force:true});
     else stopAudio();
   }
@@ -1969,12 +2070,87 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
   }
 
   /* ============================================================
+     CURRENT PARAH INDICATOR
+     The chip in the top bar always names the parah the reader is inside.
+     Resolved from the verse at the probe line, so it is right in the middle of
+     a long surah too \u2014 where "which surah am I in" alone would not tell you.
+     ============================================================ */
+  const parahChip = $('#parahChip'), parahChipNum = $('#parahChipNum'), parahChipName = $('#parahChipName');
+  let curParah = null;
+
+  function setParahChip(n, ayah){
+    if(!parahChip) return;
+    const p = parahForVerse(n, ayah);
+    if(p === curParah) return;
+    curParah = p;
+    const j = parahInfo(p);
+    if(parahChipNum) parahChipNum.textContent = toIndic(p);
+    if(parahChipName) parahChipName.textContent = j ? j[2] : '';
+    parahChip.dataset.parah = String(p);
+    /* flash so a parah change is noticed while scrolling */
+    parahChip.classList.remove('tick');
+    void parahChip.offsetWidth;
+    parahChip.classList.add('tick');
+  }
+
+  /* The verse at the probe line \u2014 same 35% line the surah spy uses, so the
+     chip and the highlighted surah link never disagree about where you are. */
+  function verseAtProbe(){
+    const probe = window.innerHeight * 0.35;
+    let found = null;
+    for(const sec of document.querySelectorAll('.surah')){
+      if(sec.style.display === 'none') continue;
+      const r = sec.getBoundingClientRect();
+      if(r.top <= probe && r.bottom > probe){
+        const box = sec.querySelector('.surah-body');
+        if(box && box.dataset.done === '1'){
+          for(const v of box.querySelectorAll('.verse')){
+            const vr = v.getBoundingClientRect();
+            if(vr.top <= probe && vr.bottom > probe){ found = v; break; }
+          }
+        }
+        if(!found){
+          /* body not materialised yet: approximate by the section's progress */
+          const s = surahByN(+sec.dataset.surah);
+          if(s && r.height > 0){
+            const frac = Math.min(0.999, Math.max(0, (probe - r.top) / r.height));
+            found = { dataset: { real: String(s.n), ayah: String(Math.max(1, Math.ceil(frac * s.count))) } };
+          }
+        }
+        break;
+      }
+    }
+    if(!found) return null;
+    return { s: +found.dataset.real, a: +found.dataset.ayah };
+  }
+
+  let chipTimer;
+  function refreshParahChip(){
+    const at = verseAtProbe();
+    if(at) setParahChip(at.s, at.a);
+  }
+  window.addEventListener('scroll', () => {
+    clearTimeout(chipTimer);
+    chipTimer = setTimeout(refreshParahChip, 120);
+  }, {passive:true});
+  window.addEventListener('resize', () => { clearTimeout(chipTimer); chipTimer = setTimeout(refreshParahChip, 200); }, {passive:true});
+
+  /* ============================================================
      INIT
      ============================================================ */
   renderSurahs();
   reserveBodies();
   renderNearby();
   observeSurahs();
+  refreshParahChip();
+  /* a parah chip click jumps to that parah's start, same as the sidebar row */
+  if(parahChip){
+    parahChip.addEventListener('click', () => {
+      const p = curParah || 1;
+      const j = parahInfo(p);
+      if(j) goToVerse(j[3], j[4]);
+    });
+  }
   /* materialise surahs as they come into view */
   let nearTimer;
   window.addEventListener('scroll', () => {
