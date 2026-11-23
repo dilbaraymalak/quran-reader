@@ -1,11 +1,8 @@
-import { createContext, useContext, useMemo, type ReactNode } from "react";
-import { trpc } from "./trpc";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { SessionUser } from "@shared/types";
-import { requestStorageAccessIfEmbedded } from "./storage-access";
 
-// Frontend auth seam. Wraps the tRPC auth router so pages consume a single
-// `useAuth()` — they never see the session mechanism (cookie/JWT/SSO). Mirrors
-// the server AuthProvider abstraction (DESIGN §5.1).
+// Local-only auth seam. Credentials and the active session stay in this browser;
+// auth pages never call the API, so an HTML hosting error cannot break sign-in.
 interface AuthContextValue {
   user: SessionUser | null;
   isLoading: boolean;
@@ -17,36 +14,62 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const utils = trpc.useUtils();
-  const me = trpc.auth.me.useQuery();
-  const loginM = trpc.auth.login.useMutation();
-  const signupM = trpc.auth.signup.useMutation();
-  const logoutM = trpc.auth.logout.useMutation();
+  const [user, setUser] = useState<SessionUser | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("quran-local-session");
+      if (raw) setUser(JSON.parse(raw) as SessionUser);
+    } catch {
+      localStorage.removeItem("quran-local-session");
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
 
   const value = useMemo<AuthContextValue>(
     () => ({
-      user: me.data ?? null,
-      isLoading: me.isLoading,
+      user,
+      isLoading,
       login: async (email, password) => {
-        await requestStorageAccessIfEmbedded();
-        await loginM.mutateAsync({ email, password });
-        await utils.auth.me.invalidate();
+        const accounts = readLocalAccounts();
+        const account = accounts[email.toLowerCase()];
+        if (!account || account.password !== password) throw new Error("ای میل یا پاس ورڈ درست نہیں۔");
+        saveLocalSession(account.user);
+        setUser(account.user);
       },
       signup: async (email, password, name) => {
-        await requestStorageAccessIfEmbedded();
-        await signupM.mutateAsync({ email, password, name });
-        await utils.auth.me.invalidate();
+        const normalizedEmail = email.toLowerCase();
+        const accounts = readLocalAccounts();
+        if (accounts[normalizedEmail]) throw new Error("اس ای میل سے پہلے ہی اکاؤنٹ موجود ہے۔");
+        const account = {
+          password,
+          user: { id: `local-${crypto.randomUUID()}`, email: normalizedEmail, name: name ?? null, role: "user" as const },
+        };
+        accounts[normalizedEmail] = account;
+        localStorage.setItem("quran-local-accounts", JSON.stringify(accounts));
+        saveLocalSession(account.user);
+        setUser(account.user);
       },
       logout: async () => {
-        await requestStorageAccessIfEmbedded();
-        await logoutM.mutateAsync();
-        await utils.auth.me.invalidate();
+        localStorage.removeItem("quran-local-session");
+        setUser(null);
       },
     }),
-    [me.data, me.isLoading, loginM, signupM, logoutM, utils],
+    [user, isLoading],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+type LocalAccount = { password: string; user: SessionUser };
+function readLocalAccounts(): Record<string, LocalAccount> {
+  try { return JSON.parse(localStorage.getItem("quran-local-accounts") || "{}"); }
+  catch { return {}; }
+}
+function saveLocalSession(user: SessionUser) {
+  localStorage.setItem("quran-local-session", JSON.stringify(user));
 }
 
 export function useAuth(): AuthContextValue {

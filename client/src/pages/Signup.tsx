@@ -89,6 +89,7 @@ export default function Signup() {
           {busy ? "اکاؤنٹ بن رہا ہے…" : "اکاؤنٹ بنائیں"}
         </button>
       </form>
+      <Link className="auth-skip" to="/">Continue Without Account / Skip</Link>
     </AuthLayout>
   );
 }

@@ -142,6 +142,29 @@
   cursor: default;
 }
 
+.auth-skip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 54px;
+  margin-top: 14px;
+  padding: 12px 16px;
+  border: 2px solid var(--gold, #b78b3b);
+  border-radius: 12px;
+  background: var(--cream);
+  color: var(--green);
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.7;
+  text-align: center;
+  text-decoration: none;
+}
+
+.auth-skip:hover {
+  background: var(--gold-soft);
+}
+
 .auth-foot {
   margin-top: 18px;
   padding-top: 14px;
