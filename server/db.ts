@@ -6,6 +6,7 @@
 import { eq } from "drizzle-orm";
 import { db } from "./_core/db";
 import { userPreferences } from "../drizzle/schema";
+import type { ReaderData } from "../shared/types";
 
 /** The signed-in reader's saved preferences, or null if they have none yet. */
 export async function getPreferences(userId: string) {
@@ -28,6 +29,7 @@ export interface PreferencesInput {
   pauseSeconds: number;
   continueSurah: number | null;
   continueVerse: number | null;
+  readerData?: ReaderData;
 }
 
 /**
@@ -44,7 +46,19 @@ export async function savePreferences(userId: string, input: PreferencesInput) {
     .values({ userId, ...input })
     .onConflictDoUpdate({
       target: userPreferences.userId,
-      set: { ...input, updatedAt: new Date() },
+      set: {
+        theme: input.theme,
+        arabicSize: input.arabicSize,
+        urduSize: input.urduSize,
+        pashtoSize: input.pashtoSize,
+        pashtoVisible: input.pashtoVisible,
+        reciter: input.reciter,
+        pauseSeconds: input.pauseSeconds,
+        continueSurah: input.continueSurah,
+        continueVerse: input.continueVerse,
+        ...(input.readerData ? { readerData: input.readerData } : {}),
+        updatedAt: new Date(),
+      },
     })
     .returning();
   return row;

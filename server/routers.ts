@@ -6,7 +6,7 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { router, publicProcedure, protectedProcedure } from "./_core/trpc";
-import { authProvider, registerLocalUser, AuthError, EmailTakenError } from "./_core/auth";
+import { authProvider, registerLocalUser, issuePasswordReset, resetLocalPassword, AuthError, EmailTakenError } from "./_core/auth";
 import { storageCommit, storageDeleteOwned, storageListByOwner, storagePutUrl, StorageError } from "./_core/storage";
 import * as q from "./db";
 
@@ -43,6 +43,20 @@ const authRouter = router({
       }
     }),
 
+  requestPasswordReset: publicProcedure
+    .input(z.object({ email: z.email() }))
+    .mutation(async ({ input }) => issuePasswordReset(input.email)),
+
+  resetPassword: publicProcedure
+    .input(z.object({ token: z.string().min(32).max(128), password: z.string().min(8).max(128) }))
+    .mutation(async ({ input }) => {
+      try { await resetLocalPassword(input.token, input.password); return { ok: true }; }
+      catch (error) {
+        if (error instanceof AuthError) throw new TRPCError({ code: "BAD_REQUEST", message: error.message });
+        throw error;
+      }
+    }),
+
   logout: publicProcedure.mutation(async ({ ctx }) => {
     await authProvider().logout(ctx.c);
     return { ok: true };
@@ -55,6 +69,19 @@ const authRouter = router({
 // `get` is a protected QUERY, so a signed-out visitor gets UNAUTHORIZED and the
 // reader simply falls back to localStorage — which is exactly the documented
 // behaviour for anonymous readers.
+const readerDataInput = z.object({
+  bookmarks: z.array(z.object({ surah: z.number().int().min(1).max(114), ayah: z.number().int().min(1).max(286) })).max(6236),
+  lastBookmark: z.object({ surah: z.number().int().min(1).max(114), ayah: z.number().int().min(1).max(286) }).nullable(),
+  favorites: z.array(z.object({ surah: z.number().int().min(1).max(114) })).max(114),
+  daily: z.object({ days: z.record(z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.array(z.string().regex(/^\d{1,3}:\d{1,3}$/).max(7)).max(6236)).refine((days) => Object.keys(days).length <= 3650) }),
+  notes: z.record(z.string().regex(/^\d{1,3}:\d{1,3}$/).max(7), z.string().max(2000)).refine((value) => Object.keys(value).length <= 6236),
+  highlights: z.record(z.string().regex(/^\d{1,3}:\d{1,3}$/).max(7), z.boolean()).refine((value) => Object.keys(value).length <= 6236),
+}).superRefine((data, ctx) => {
+  if (JSON.stringify(data).length > 500_000) {
+    ctx.addIssue({ code: "custom", message: "Reader data is too large to sync." });
+  }
+});
+
 const preferencesRouter = router({
   get: protectedProcedure.query(({ ctx }) => q.getPreferences(ctx.user.id)),
 
@@ -73,6 +100,7 @@ const preferencesRouter = router({
         pauseSeconds: z.number().int().min(0).max(10),
         continueSurah: z.number().int().min(1).max(114).nullable(),
         continueVerse: z.number().int().min(1).max(286).nullable(),
+        readerData: readerDataInput.optional(),
       }),
     )
     .mutation(({ ctx, input }) => q.savePreferences(ctx.user.id, input)),

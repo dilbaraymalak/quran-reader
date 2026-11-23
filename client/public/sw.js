@@ -245,4 +245,13 @@ self.addEventListener("message", (event) => {
       })(),
     );
   }
+  if (data.type === "CACHE_ENGLISH") {
+    event.waitUntil((async () => {
+      const cache = await caches.open(CORPUS_CACHE);
+      try {
+        const response = await fetch("/quran/english-pickthall.json");
+        if (response.ok) await cache.put("/quran/english-pickthall.json", response);
+      } catch { /* optional translation; ignore a failed prefetch */ }
+    })());
+  }
 });

@@ -17,10 +17,14 @@ import "../quran-reader.css";
 import "../reader/luxury-theme.css";
 import "../reader/reader-shell.css";
 import "../reader/pwa.css";
+import "../reader/pro-features.css";
 import { mountReader, type Corpus } from "../reader/reader-runtime";
 import {
+  hasReaderData,
   installLocalStorageHook,
+  readLocalReaderData,
   seedLocalPreferences,
+  seedLocalReaderData,
   usePreferenceWriter,
   useRemotePreferences,
 } from "@/lib/preferences";
@@ -43,9 +47,19 @@ import { warmCorpusCache } from "@/lib/pwa";
  * 0x8b) mean "still compressed, inflate it"; anything else that parses as JSON
  * means "the transport already did it".
  */
+async function fetchWithTimeout(url: string, timeoutMs = 12000): Promise<Response> {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { signal: controller.signal, cache: "force-cache" });
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
 async function loadCorpus(): Promise<Corpus> {
   try {
-    const res = await fetch("/quran/corpus.json.gz");
+    const res = await fetchWithTimeout("/quran/corpus.json.gz");
     if (res.ok) {
       const buf = await res.arrayBuffer();
       const bytes = new Uint8Array(buf, 0, Math.min(2, buf.byteLength));
@@ -66,7 +80,15 @@ async function loadCorpus(): Promise<Corpus> {
     // Anything at all went wrong — use the plain copy.
   }
 
-  const res = await fetch("/quran/corpus.json");
+  let res: Response;
+  try {
+    res = await fetchWithTimeout("/quran/corpus.json");
+  } catch (e) {
+    const detail = e instanceof DOMException && e.name === "AbortError"
+      ? "قرآن کی مقامی معلومات لوڈ ہونے میں بہت وقت لگ رہا ہے۔"
+      : "قرآن کی مقامی معلومات تک رسائی نہیں ہو سکی۔";
+    throw new Error(`${detail} دوبارہ کوشش کریں۔`);
+  }
   if (!res.ok) {
     throw new Error(`قرآن کی معلومات لوڈ نہیں ہو سکیں (HTTP ${res.status})۔`);
   }
@@ -75,28 +97,25 @@ async function loadCorpus(): Promise<Corpus> {
 
 export default function Reader() {
   const mountRef = useRef<HTMLDivElement>(null);
+  const mountedRef = useRef(false);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState("");
+  const [retryCount, setRetryCount] = useState(0);
   const { user, isLoading: authLoading } = useAuth();
 
   // Only fetch the account's row once we know someone is signed in.
   const remote = useRemotePreferences(!!user);
+  const accountRef = useRef<{ user: typeof user; preferences: typeof remote.data }>({ user, preferences: remote.data });
+  accountRef.current = { user, preferences: remote.data };
   const push = usePreferenceWriter();
   const pushRef = useRef(push);
   pushRef.current = push;
 
-  // Wait for BOTH the session and the account's row to settle before mounting.
-  //
-  // Waiting only on `remote` is not enough: on a fresh load `user` is still
-  // null while auth.me is in flight, so `!user` made this true immediately and
-  // the reader mounted with empty localStorage — rendering the defaults — and
-  // then the account's row arrived and was seeded too late to be read. The
-  // reader boots once and never re-reads, so the synced settings were silently
-  // ignored on every new device. Gating on authLoading closes that race.
-  const readyToBoot = !authLoading && (!user || !remote.isLoading);
-
   useEffect(() => {
-    if (!readyToBoot) return;
+    if (mountedRef.current) return;
+    // Resolve the session first, then the account row. Mounting before this
+    // point lets local settings win a race against a slower preferences query.
+    if (authLoading || (user && remote.isLoading)) return;
     let cancelled = false;
 
     (async () => {
@@ -109,25 +128,34 @@ export default function Reader() {
 
         // Seed the account's saved settings BEFORE the reader reads them.
         // A user with no saved row keeps whatever is on this device.
-        if (user && remote.data) {
+        const account = accountRef.current;
+        if (account.user && account.preferences) {
           seedLocalPreferences({
-            theme: remote.data.theme === "dark" ? "dark" : "light",
-            arabicSize: remote.data.arabicSize,
-            urduSize: remote.data.urduSize,
-            pashtoSize: remote.data.pashtoSize,
-            pashtoVisible: remote.data.pashtoVisible,
-            reciter: remote.data.reciter,
-            pauseSeconds: remote.data.pauseSeconds,
-            continueSurah: remote.data.continueSurah,
-            continueVerse: remote.data.continueVerse,
+            theme: account.preferences.theme === "dark" ? "dark" : "light",
+            arabicSize: account.preferences.arabicSize,
+            urduSize: account.preferences.urduSize,
+            pashtoSize: account.preferences.pashtoSize,
+            pashtoVisible: account.preferences.pashtoVisible,
+            reciter: account.preferences.reciter,
+            pauseSeconds: account.preferences.pauseSeconds,
+            continueSurah: account.preferences.continueSurah,
+            continueVerse: account.preferences.continueVerse,
           });
+          const localData = readLocalReaderData();
+          const savedData = account.preferences.readerData;
+          // A new account has an empty server row: preserve and upload data
+          // already present on this device. Once the account has data, it is
+          // authoritative so deleted items do not reappear from stale devices.
+          seedLocalReaderData(hasReaderData(savedData) ? savedData : localData);
         }
 
         const root = mountRef.current;
         if (!root) throw new Error("ریڈر نہیں کھل سکا۔");
         mountReader(corpus, root);
         if (cancelled) return;
+        mountedRef.current = true;
         setStatus("ready");
+        if (account.user) pushRef.current();
         // The corpus is in memory now; ask the worker to keep a copy so the
         // next visit — and any offline visit — opens without a download.
         warmCorpusCache();
@@ -141,10 +169,9 @@ export default function Reader() {
     return () => {
       cancelled = true;
     };
-    // Boot exactly once per signed-in identity. `remote.data` is read inside but
-    // deliberately not a dependency: a later refetch must not re-mount the reader.
+    // Mount from local data without waiting for auth or remote preference sync.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [readyToBoot, user?.id, authLoading]);
+  }, [retryCount, authLoading, user?.id, remote.isLoading, remote.data, remote.isError]);
 
   // Push every preference the reader saves. Installed for the life of the page.
   useEffect(() => {
@@ -167,7 +194,11 @@ export default function Reader() {
           ) : (
             <>
               <p>{error}</p>
-              <button type="button" onClick={() => window.location.reload()}>
+              <button type="button" onClick={() => {
+                setError("");
+                setStatus("loading");
+                setRetryCount((n) => n + 1);
+              }}>
                 دوبارہ کوشش کریں
               </button>
             </>

@@ -70,6 +70,7 @@ export default function Login() {
             placeholder="••••••••"
           />
         </label>
+        <Link className="auth-link" to="/forgot-password">Forgot password?</Link>
         {error && (
           <p className="auth-error" role="alert">
             {error}

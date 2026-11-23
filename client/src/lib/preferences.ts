@@ -21,6 +21,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { trpc } from "@/_core/trpc";
 import { useAuth } from "@/_core/useAuth";
 import type { Preferences } from "@shared/constants";
+import { EMPTY_READER_DATA, type ReaderData } from "@shared/types";
 
 export const LS = {
   theme: "quran-theme",
@@ -35,6 +36,8 @@ export const LS = {
 
 /** The exact set of keys the reader uses for preferences (not bookmarks etc.). */
 const PREF_KEYS: string[] = Object.values(LS);
+const READER_DATA_KEYS = ["quran-bookmarks", "quran-last-bookmark", "quran-favorites", "quran-pro-daily", "quran-ayah-notes", "quran-ayah-highlights"];
+const SYNC_KEYS = [...PREF_KEYS, ...READER_DATA_KEYS];
 
 /** rem×100 -> the "2.05" form the reader's parseFloat() reads back. */
 export function toRemString(n: number): string {
@@ -114,6 +117,67 @@ export function seedLocalPreferences(prefs: Preferences): void {
   }
 }
 
+function parseStored<T>(key: string, fallback: T): T {
+  try {
+    const value = localStorage.getItem(key);
+    return value === null ? fallback : JSON.parse(value) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+export function readLocalReaderData(): ReaderData {
+  const rawBookmarks = parseStored<unknown>("quran-bookmarks", []);
+  const rawLast = parseStored<unknown>("quran-last-bookmark", null);
+  const rawFavorites = parseStored<unknown>("quran-favorites", []);
+  const daily = parseStored<unknown>("quran-pro-daily", EMPTY_READER_DATA.daily);
+  const rawNotes = parseStored<unknown>("quran-ayah-notes", {});
+  const rawHighlights = parseStored<unknown>("quran-ayah-highlights", {});
+  const validPosition = (value: unknown): value is { surah: number; ayah: number } =>
+    !!value && typeof value === "object" && Number.isInteger((value as any).surah) &&
+    Number.isInteger((value as any).ayah) && (value as any).surah >= 1 &&
+    (value as any).surah <= 114 && (value as any).ayah >= 1 && (value as any).ayah <= 286;
+  const record = (value: unknown) => value && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : {};
+  const dailyDays = record((daily as any)?.days);
+  return {
+    bookmarks: Array.isArray(rawBookmarks) ? rawBookmarks.filter(validPosition) : [],
+    lastBookmark: validPosition(rawLast) ? rawLast : null,
+    favorites: Array.isArray(rawFavorites) ? rawFavorites.filter((item) =>
+      !!item && Number.isInteger((item as any).surah) && (item as any).surah >= 1 && (item as any).surah <= 114,
+    ) as Array<{ surah: number }> : [],
+    daily: { days: Object.fromEntries(Object.entries(dailyDays).filter((entry): entry is [string, string[]] =>
+      /^\d{4}-\d{2}-\d{2}$/.test(entry[0]) && Array.isArray(entry[1]) && entry[1].every((v) => typeof v === "string" && /^\d{1,3}:\d{1,3}$/.test(v)),
+    )) },
+    notes: Object.fromEntries(Object.entries(record(rawNotes)).filter((entry): entry is [string, string] =>
+      /^\d{1,3}:\d{1,3}$/.test(entry[0]) && typeof entry[1] === "string",
+    )),
+    highlights: Object.fromEntries(Object.entries(record(rawHighlights)).filter((entry): entry is [string, boolean] =>
+      /^\d{1,3}:\d{1,3}$/.test(entry[0]) && typeof entry[1] === "boolean",
+    )),
+  };
+}
+
+export function hasReaderData(data: ReaderData): boolean {
+  return data.bookmarks.length > 0 || data.lastBookmark !== null || data.favorites.length > 0 ||
+    Object.keys(data.daily.days).length > 0 || Object.keys(data.notes).length > 0 || Object.keys(data.highlights).length > 0;
+}
+
+export function seedLocalReaderData(data: ReaderData): void {
+  try {
+    localStorage.setItem("quran-bookmarks", JSON.stringify(data.bookmarks));
+    if (data.lastBookmark) localStorage.setItem("quran-last-bookmark", JSON.stringify(data.lastBookmark));
+    else localStorage.removeItem("quran-last-bookmark");
+    localStorage.setItem("quran-favorites", JSON.stringify(data.favorites));
+    localStorage.setItem("quran-pro-daily", JSON.stringify(data.daily));
+    localStorage.setItem("quran-ayah-notes", JSON.stringify(data.notes));
+    localStorage.setItem("quran-ayah-highlights", JSON.stringify(data.highlights));
+  } catch {
+    // Private-mode / storage-disabled browsers still keep the reader usable.
+  }
+}
+
 /**
  * Wrap localStorage.setItem once so anything the reader saves can be pushed.
  * Returns an uninstall function; safe to call repeatedly (it is idempotent).
@@ -127,7 +191,7 @@ export function installLocalStorageHook(onPrefChange: () => void): () => void {
     const original = proto.setItem;
     proto.setItem = function (key: string, value: string) {
       original.call(this, key, value);
-      if (PREF_KEYS.includes(key)) {
+      if (SYNC_KEYS.includes(key)) {
         document.dispatchEvent(new CustomEvent("quran:prefchange", { detail: { key } }));
       }
     };
@@ -167,7 +231,7 @@ export function usePreferenceWriter() {
     // 700 ms: long enough that dragging a font stepper writes once, short
     // enough that closing the tab right after a change still lands.
     timer.current = setTimeout(() => {
-      mutationRef.current.mutate(readLocalPreferences(), {
+      mutationRef.current.mutate({ ...readLocalPreferences(), readerData: readLocalReaderData() }, {
         onSuccess: () => utils.preferences.get.invalidate(),
       });
     }, 700);

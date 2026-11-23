@@ -17,7 +17,7 @@ const isProd = process.env.NODE_ENV === "production";
 const RESERVED_ENV_KEYS = new Set([
   "DATABASE_URL", "DB_DRIVER", "DB_POOL_MAX", "JWT_SECRET", "AUTH_PROVIDER",
   "APP_SLUG", "APP_STORAGE_PRESIGN_URL", "APP_STORAGE_TOKEN",
-  "NODE_ENV", "PORT", "API_PORT",
+  "NODE_ENV", "PORT", "API_PORT", "PASSWORD_RESET_EMAIL_WEBHOOK_URL", "PASSWORD_RESET_EMAIL_WEBHOOK_SECRET", "PUBLIC_APP_URL",
 ]);
 
 // The scope is part of the instruction, not decoration: dev and prod hold
@@ -62,6 +62,9 @@ export const env = {
   appSlug: process.env.APP_SLUG ?? "app",
   port: Number(process.env.PORT ?? 3000),
   apiPort: Number(process.env.API_PORT ?? 3001),
+  passwordResetEmailWebhookUrl: process.env.PASSWORD_RESET_EMAIL_WEBHOOK_URL ?? "",
+  passwordResetEmailWebhookSecret: process.env.PASSWORD_RESET_EMAIL_WEBHOOK_SECRET ?? "",
+  publicAppUrl: process.env.PUBLIC_APP_URL ?? "",
   storage: {
     presignUrl: process.env.APP_STORAGE_PRESIGN_URL ?? "",
     token: process.env.APP_STORAGE_TOKEN ?? "",

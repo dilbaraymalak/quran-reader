@@ -9,6 +9,8 @@
 /* eslint-disable */
 // @ts-nocheck — ported imperative DOM code; typing it would mean rewriting it.
 import { PS_NAMES } from './ps-names';
+import { mountProFeatures } from './pro-features';
+import { getOfflineAudio } from '../lib/offline-audio';
 
 const READER_BODY = `
 
@@ -16,6 +18,12 @@ const READER_BODY = `
   <div class="top-inner">
     <button class="icon-btn menu-btn" id="menuBtn" aria-label="فہرست کھولیں" aria-expanded="false">
       <svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+    </button>
+    <button class="icon-btn pro-top-btn" id="proSearchBtn" aria-label="سورۃ، پارہ یا آیت تلاش کریں" title="Smart search">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+    </button>
+    <button class="icon-btn pro-top-btn" id="proMoreBtn" aria-label="مزید آپشن" title="More options">
+      <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>
     </button>
     <div class="brand">
       <div class="brand-mark" aria-hidden="true">
@@ -212,6 +220,7 @@ const READER_BODY = `
 
 <div class="toast" id="toast"><svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg><span id="toastText">کاپی ہو گیا</span></div>
 <button class="to-top" id="toTop" aria-label="اوپر جائیں"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+<div id="proFeatureMount"></div>
 
 `;
 
@@ -246,6 +255,8 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
     };
   });
   let PASHTO_PS = CORPUS.pashto;
+  let ENGLISH_TEXT = null;
+  let englishLoadPromise = null;
   /* the 30 ajza, filled in by renderSurahs() — declared here so the verse
      renderer and the parah chip can both see it */
   let JUZ = [];
@@ -318,6 +329,11 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
     });
     return refined.length ? refined : [t];
   }
+  function transliterate(text){
+    const letters = {ا:'a',أ:'a',إ:'i',آ:'ā',ٱ:'a',ب:'b',ت:'t',ث:'th',ج:'j',ح:'ḥ',خ:'kh',د:'d',ذ:'dh',ر:'r',ز:'z',س:'s',ش:'sh',ص:'ṣ',ض:'ḍ',ط:'ṭ',ظ:'ẓ',ع:'ʿ',غ:'gh',ف:'f',ق:'q',ك:'k',ل:'l',م:'m',ن:'n',ه:'h',و:'w',ي:'y',ى:'ā',ة:'h',ء:'ʾ',ؤ:'ʾ',ئ:'ʾ',پ:'p',چ:'ch',ژ:'zh',گ:'g'};
+    const marks = {'َ':'a','ُ':'u','ِ':'i','ً':'an','ٌ':'un','ٍ':'in','ْ':'','ّ':'','ٰ':'ā','ٓ':'', 'ۡ':''};
+    return Array.from(String(text)).map(ch => marks[ch] ?? letters[ch] ?? (/[\u064b-\u065f\u0670\u06d6-\u06ed]/.test(ch) ? '' : ch)).join('');
+  }
 
   /* ---------- PARAH (JUZ) BOUNDARIES ----------
      The 30 ajza are contiguous, so which one a verse belongs to can be found by
@@ -388,6 +404,7 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
           ${arName}
           <span class="pm-name">${esc(j[2])}</span>
           <span class="pm-tag">\u0634\u0631\u0648\u0639</span>
+          <button class="offline-audio-download" data-audio-parah="${n}" type="button">Download for Offline</button>
         </span>
         <span class="pm-rule" aria-hidden="true"></span>
       </div>`;
@@ -424,6 +441,7 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
             </div>
           </div>
           <div class="surah-ar-name">${esc(s.name)}</div>
+          <button class="pro-fav-surah" data-pro-favorite="${s.n}" aria-label="سورت پسندیدہ میں شامل کریں" title="Favorite Surah">☆</button>
         </div>
         <div class="surah-tools">
           <button class="surah-play" data-play-surah="${s.n}">
@@ -441,6 +459,7 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
             <svg class="ic-ps-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
             <span>پښتو ترجمه سنیں</span>
           </button>
+          <button class="offline-audio-download" data-audio-surah="${s.n}" type="button">Download for Offline</button>
         </div>`;
 
       /* the verse list is rendered on demand (see ensureBody) — with 114 surahs
@@ -479,14 +498,14 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
     JUZ.forEach(j => {
       const [n, ar, ur, s, a, es, ea] = j;
       const span = s === es ? `سورت ${s} · آیت ${a}–${ea}` : `سورت ${s}–${es}`;
-      lh += `<button class="juz-link" data-juz="${n}" data-juz-surah="${s}" data-juz-ayah="${a}">
+      lh += `<div class="juz-row"><button class="juz-link" data-juz="${n}" data-juz-surah="${s}" data-juz-ayah="${a}">
         <span class="sl-num jz-num">${n}</span>
         <span class="sl-body">
           <span class="sl-name">پارہ ${n} — ${esc(ur)}</span>
           <span class="sl-sub">${span}</span>
         </span>
         <span class="sl-ar">${esc(ar)}</span>
-      </button>`;
+      </button><button class="offline-audio-download" data-audio-parah="${n}" type="button" aria-label="Download Parah ${n} for Offline">↓</button></div>`;
     });
     lh += `<div class="side-group-label">سورتیں (۱۱۴)</div>`;
     SURAHS.forEach(s => {
@@ -537,6 +556,8 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
         </div>
         <div class="v-urdu" lang="ur" dir="rtl">${splitUrdu(vUr).map(l => `<span class="ur-line">${esc(l)}</span>`).join('')}</div>
         <div class="v-pashto" lang="ps" dir="rtl">${splitPashto(vPs).map(l => `<span class="ps-line">${esc(l)}</span>`).join('')}</div>
+        <div class="v-english" lang="en" dir="ltr">${esc((ENGLISH_TEXT && ENGLISH_TEXT[s.n] && ENGLISH_TEXT[s.n][vi]) || '')}</div>
+        <div class="v-translit" lang="en" dir="ltr">${transliterate(vAr)}</div>
         <div class="v-actions">
           <button class="v-btn play-btn" data-play="${s.n}:${ayah}" aria-label="تلاوت سنیں">
             <svg class="ic-play" viewBox="0 0 24 24"><path d="M7 4.5l11 7.5-11 7.5z"/></svg>
@@ -557,6 +578,10 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
             <svg class="ic-ps-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
             <span>پښتو</span>
           </button>
+          <button class="pro-bookmark-btn" data-pro-bookmark="${s.n}:${ayah}" aria-label="آیت محفوظ کریں" title="Bookmark Ayah">☆</button>
+          <button class="pro-note-btn" data-pro-note="${s.n}:${ayah}" aria-label="آیت کا نوٹ لکھیں" title="Add a personal note">✎</button>
+          <button class="pro-highlight-btn" data-pro-highlight="${s.n}:${ayah}" aria-label="آیت ہائی لائٹ کریں" title="Highlight Ayah">▰</button>
+          <button class="pro-done-btn" data-pro-done="${s.n}:${ayah}" aria-label="Sabaq مکمل کریں" title="Mark Sabaq as done">Done</button>
         </div>
         <div class="ur-wait">
           <span class="dots"><i></i><i></i><i></i></span>
@@ -898,6 +923,13 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
   let playAll = false;      // continuous mode
   let playAllSurah = null;  // surah display index in continuous mode
   let loadToken = 0;        // guards stale load callbacks
+  let playEndKey = null;
+  let offlineAudioUrl = null;
+  let proSpeed = 1;
+  let proRepeat = '1';
+  let proRepeatCount = 0;
+  let proAutoNext = false;
+  let proSleepTimer = null;
 
   function audioUrls(real, ayah){
     const p = String(real).padStart(3,'0') + String(ayah).padStart(3,'0');
@@ -918,6 +950,31 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
   function fmt(t){
     if(!isFinite(t) || t < 0) t = 0;
     return Math.floor(t/60) + ':' + String(Math.floor(t%60)).padStart(2,'0');
+  }
+  function setProgress(el, media){
+    if(!el || !media) return;
+    const p = el.querySelector('.v-prog');
+    if(!p) return;
+    p.classList.add('on');
+    const i = p.querySelector('.bar i'), t = p.querySelector('.t'), d = media.duration;
+    if(i) i.style.width = (d ? (media.currentTime / d * 100) : 0) + '%';
+    if(t) t.textContent = fmt(media.currentTime) + ' / ' + fmt(d);
+    document.dispatchEvent(new CustomEvent('quran:pro-audio-progress', {detail:{percent:d ? media.currentTime / d * 100 : 0, current:fmt(media.currentTime), duration:fmt(d)}}));
+  }
+  function clearProgress(el){
+    if(!el) return;
+    const p = el.querySelector('.v-prog');
+    if(!p) return;
+    p.classList.remove('on');
+    const i = p.querySelector('.bar i'); if(i) i.style.width = '0%';
+    const t = p.querySelector('.t'); if(t) t.textContent = '0:00';
+  }
+  function logAudioError(language, url, media, error){
+    console.error('[Quran Reader] ' + language + ' audio error', {
+      url,
+      mediaError: media && media.error ? { code: media.error.code, message: media.error.message } : null,
+      error: error ? { name: error.name, message: error.message || String(error) } : null
+    });
   }
   function verseEl(real, ayah){ ensureBody(real); return document.querySelector(`.verse[data-real="${real}"][data-ayah="${ayah}"]`); }
   function progEl(real, ayah){ ensureBody(real); return document.querySelector(`.v-prog[data-prog="${real}:${ayah}"]`); }
@@ -951,10 +1008,13 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
   function stopAudio(){
     loadToken++;
     audio.pause();
+    if(offlineAudioUrl){ URL.revokeObjectURL(offlineAudioUrl); offlineAudioUrl = null; }
+    if(offlineAudioUrl){ URL.revokeObjectURL(offlineAudioUrl); offlineAudioUrl = null; }
     try{ audio.currentTime = 0; }catch(e){}
     if(curVerse) resetVerse(curVerse);
     curVerse = null; curKey = null; curState = 'idle';
     playAll = false; playAllSurah = null;
+    playEndKey = null; proRepeatCount = 0;
     syncPlayAllBtn();
     document.querySelectorAll('.surah-play.playing').forEach(b => b.classList.remove('playing'));
   }
@@ -981,6 +1041,8 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
     const prog = progEl(real, ayah);
     if(prog) prog.classList.add('on');
     const urls = audioUrls(real, ayah);
+    audio.playbackRate = proSpeed;
+    proRepeatCount = 0;
     const token = ++loadToken;
     let attempt = 0;
     const fail = () => {
@@ -1007,24 +1069,42 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
       const next = ev => {
         if(done) return; done = true;
         if(token !== loadToken) return;
+        if(ev && ev.name !== 'NotAllowedError') logAudioError('Arabic', urls[my], audio, ev);
         if(ev && ev.name === 'NotAllowedError'){ blocked(); return; }
         tryNext();
       };
-      audio.onerror = () => next(null);
+      audio.onerror = () => {
+        logAudioError('Arabic', urls[my], audio, audio.error);
+        next(null);
+      };
       audio.src = urls[my];
       audio.load();
       const p = audio.play();
       if(p && p.catch) p.catch(next);
     };
-    tryNext();
+    getOfflineAudio(real, ayah, reciter).then(blob => {
+      if(token !== loadToken) return;
+      if(blob){
+        if(offlineAudioUrl) URL.revokeObjectURL(offlineAudioUrl);
+        offlineAudioUrl = URL.createObjectURL(blob);
+        audio.onerror = () => tryNext();
+        audio.src = offlineAudioUrl; audio.load();
+        const playback = audio.play(); if(playback?.catch) playback.catch(tryNext);
+      } else tryNext();
+    }).catch(() => tryNext());
   }
   function advance(real, ayah){
+    if(playEndKey === real + ':' + ayah){ stopAudio(); return; }
     const el = verseEl(real, ayah);
     if(!el){ stopAudio(); return; }
     /* a parah marker can sit between two verses, so step past anything that is
        not a verse rather than stopping the chain at a parah boundary */
     let next = el.nextElementSibling;
     while(next && !next.classList.contains('verse')) next = next.nextElementSibling;
+    if(!next){
+      const all = [...document.querySelectorAll('.verse')];
+      next = all[all.indexOf(el) + 1] || null;
+    }
     if(next && next.classList.contains('verse')) loadAndPlay(+next.dataset.real, +next.dataset.ayah, {force:true});
     else stopAudio();
   }
@@ -1033,6 +1113,8 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
     const first = document.querySelector(`.verse[data-surah="${n}"]`);
     if(!first) return;
     playAll = true; playAllSurah = n;
+    playEndKey = n + ':' + surahByN(n).count;
+    proRepeatCount = 0;
     syncPlayAllBtn();
     document.querySelectorAll('.surah-play').forEach(b => b.classList.toggle('playing', +b.dataset.playSurah === n));
     loadAndPlay(+first.dataset.real, +first.dataset.ayah, {force:true});
@@ -1057,24 +1139,28 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
     return pick ? +pick.dataset.surah : (SURAHS[0] && SURAHS[0].n);
   }
 
-  audio.addEventListener('play', () => { if(curVerse){ curState = 'playing'; setBtnState(curVerse, 'playing'); } });
+  audio.addEventListener('play', () => { if(curVerse){ curState = 'playing'; setBtnState(curVerse, 'playing'); } document.dispatchEvent(new CustomEvent('quran:pro-player-update')); });
   audio.addEventListener('pause', () => {
     if(curVerse && curState === 'playing' && !audio.ended){ curState = 'idle'; setBtnState(curVerse, 'idle'); }
+    document.dispatchEvent(new CustomEvent('quran:pro-player-update'));
   });
   audio.addEventListener('timeupdate', () => {
     if(!curKey) return;
-    const [r, a] = curKey.split(':');
-    const p = progEl(+r, +a);
-    if(!p) return;
-    const i = p.querySelector('.bar i'), t = p.querySelector('.t'), d = audio.duration;
-    if(i) i.style.width = (d ? (audio.currentTime / d * 100) : 0) + '%';
-    if(t) t.textContent = fmt(audio.currentTime) + ' / ' + fmt(d);
+    setProgress(curVerse, audio);
   });
   audio.addEventListener('ended', () => {
     if(!curKey) return;
     const [r, a] = curKey.split(':');
-    if(playAll) advance(+r, +a);
+    if(proRepeat === 'infinite' || (proRepeat === '3' && proRepeatCount < 2)){
+      proRepeatCount++;
+      audio.currentTime = 0;
+      audio.play().catch(error => logAudioError('Arabic', audio.src, audio, error));
+      return;
+    }
+    proRepeatCount = 0;
+    if(playAll || proAutoNext) advance(+r, +a);
     else { resetVerse(curVerse); curKey = null; curVerse = null; curState = 'idle'; }
+    document.dispatchEvent(new CustomEvent('quran:pro-player-update'));
   });
 
   /* ---- reciter picker: build, select, persist ---- */
@@ -1176,12 +1262,22 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
       return;
     }
     const bar = e.target.closest('.v-prog .bar');
-    if(bar && curKey){
+    if(bar){
       const p = bar.closest('.v-prog');
       if(curKey === p.dataset.prog && audio.duration){
         const rect = bar.getBoundingClientRect();
         const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
         audio.currentTime = ratio * audio.duration;
+      } else if(urKey && urVerse && p === urVerse.querySelector('.v-prog') && urAudio.duration){
+        const rect = bar.getBoundingClientRect();
+        const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+        urAudio.currentTime = ratio * urAudio.duration;
+      } else if(psKey && psVerse && p === psVerse.querySelector('.v-prog') && psAudio && psAudio.duration){
+        const rect = bar.getBoundingClientRect();
+        const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+        const s = surahByN(+String(psKey).split(':')[0]);
+        const idx = +String(psKey).split(':')[1];
+        psAudio.currentTime = ((idx + ratio) / Math.max(1, s.verses.length)) * psAudio.duration;
       }
     }
   });
@@ -1211,6 +1307,7 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
   let urVerse = null;            // .verse element being played
   let urAll = false;             // continuous mode
   let urAllSurah = null;         // surah number in continuous mode
+  let urEndKey = null;
   let urToken = 0;               // invalidates stale playback callbacks
   let urLoadToken = 0;           // guards stale source-fallback chains
   let urPauseSec = 2;            // silence between verses in continuous mode
@@ -1229,6 +1326,7 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
   function resetUrVerse(el){
     if(!el) return;
     el.classList.remove('ur-speaking');
+    clearProgress(el);
     const b = el.querySelector('.ur-play-btn');
     if(b){
       b.classList.remove('playing', 'loading');
@@ -1255,9 +1353,9 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
     urLoadToken++;
     clearPauseTimer();
     try{ urAudio.pause(); urAudio.currentTime = 0; }catch(e){}
-    if(urVerse) resetUrVerse(urVerse);
+    if(urVerse){ resetUrVerse(urVerse); clearProgress(urVerse); }
     urVerse = null; urKey = null; urPlaying = false;
-    if(!keepMode){ urAll = false; urAllSurah = null; }
+    if(!keepMode){ urAll = false; urAllSurah = null; urEndKey = null; }
     syncUrAll();
     if(!keepMode) document.querySelectorAll('.ur-surah-btn.playing').forEach(b => b.classList.remove('playing'));
   }
@@ -1270,12 +1368,23 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
     b.classList.remove('loading');
     const lbl = b.querySelector('span');
     if(lbl) lbl.textContent = 'روکیں';
+    document.dispatchEvent(new CustomEvent('quran:pro-player-update'));
   });
+  urAudio.addEventListener('timeupdate', () => { if(urPlaying) setProgress(urVerse, urAudio); });
+  urAudio.addEventListener('pause', () => document.dispatchEvent(new CustomEvent('quran:pro-player-update')));
   /* one verse finished: chain in continuous mode, otherwise clear the state */
   urAudio.addEventListener('ended', () => {
     if(!urPlaying) return;
-    if(urAll){ advanceUrdu(); return; }
+    if(proRepeat === 'infinite' || (proRepeat === '3' && proRepeatCount < 2)){
+      proRepeatCount++;
+      urAudio.currentTime = 0;
+      urAudio.play().catch(error => logAudioError('Urdu', urAudio.src, urAudio, error));
+      return;
+    }
+    proRepeatCount = 0;
+    if(urAll || proAutoNext){ advanceUrdu(); return; }
     stopUrdu();
+    document.dispatchEvent(new CustomEvent('quran:pro-player-update'));
   });
 
   /* The Urdu audio is a real MP3, so the only failure worth explaining is the
@@ -1356,6 +1465,7 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
     if(urVerse && urVerse !== verse) resetUrVerse(urVerse);
 
     urKey = key; urVerse = verse; urPlaying = true;
+    proRepeatCount = 0;
     verse.classList.add('ur-speaking');
     btn.classList.add('playing', 'loading');
     const lbl = btn.querySelector('span');
@@ -1366,6 +1476,8 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
     }
 
     const urls = urduUrls(real, ayah);
+    const progress = verse.querySelector('.v-prog');
+    if(progress) progress.classList.add('on');
     const loadToken = ++urLoadToken;
     let attempt = 0;
 
@@ -1391,11 +1503,16 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
       const next = ev => {
         if(done) return; done = true;
         if(token !== urToken || loadToken !== urLoadToken) return;
+        if(ev && ev.name !== 'NotAllowedError') logAudioError('Urdu', urls[my], urAudio, ev);
         if(ev && ev.name === 'NotAllowedError'){ blocked(); return; }
         tryNext();
       };
-      urAudio.onerror = () => next(null);
+      urAudio.onerror = () => {
+        logAudioError('Urdu', urls[my], urAudio, urAudio.error);
+        next(null);
+      };
       urAudio.src = urls[my];
+      urAudio.playbackRate = proSpeed;
       urAudio.load();
       const p = urAudio.play();
       if(p && p.catch) p.catch(next);
@@ -1408,13 +1525,10 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
     return r.top < window.innerHeight - 80 && r.bottom > 80;
   }
   function advanceUrdu(){
-    if(urAllSurah == null){ stopUrdu(); return; }
-    ensureBody(urAllSurah);
-    const verses = [...document.querySelectorAll(`.verse[data-surah="${urAllSurah}"]`)];
-    const idx = verses.findIndex(v => {
-      const b = v.querySelector('.ur-play-btn');
-      return b && b.dataset.ur === urKey;
-    });
+    if(urKey === urEndKey){ stopUrdu(); return; }
+    const verses = [...document.querySelectorAll('.verse')];
+    const current = urVerse;
+    const idx = current ? verses.indexOf(current) : -1;
     const nx = idx >= 0 ? verses[idx + 1] : null;
     if(!nx){ stopUrdu(); return; }
     const b = nx.querySelector('.ur-play-btn');
@@ -1454,6 +1568,8 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
     const first = document.querySelector(`.verse[data-surah="${n}"] .ur-play-btn`);
     if(!first) return;
     urAll = true; urAllSurah = n;
+    urEndKey = `${n}:${surahByN(n).count - 1}`;
+    proRepeatCount = 0;
     syncUrAll();
     document.querySelectorAll('.ur-surah-btn').forEach(b => b.classList.toggle('playing', +b.dataset.urSurah === n));
     speakUrdu(first.dataset.ur, {scroll:true});
@@ -1546,12 +1662,14 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
   let psVerse = null;
   let psAll = false;
   let psAllSurah = null;
+  let psEndKey = null;
   let psToken = 0;
   let psPauseTimer = null;
   let psPauseTick = null;
   let psNextVerse = null;
   let psAudio = null;            // <audio> for the real Pashto recording
   let psLoadedSurah = null;      // which surah's file is currently loaded
+  let psLoadTimer = null;
 
   /* The only real per-surah Pashto tarjuma recording that exists: Professor
      Shafeeq ur Rahman's translation (recitation by Mishary Rashid Alafasy),
@@ -1567,6 +1685,10 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
     const nm = PS_NAMES[surahN - 1];
     if(!nm) return null;
     return PS_BASE + encodeURIComponent(String(surahN).padStart(3,'0') + ' - ' + nm + '.mp3');
+  }
+  function psUrls(surahN){
+    const url = psUrl(surahN);
+    return url ? [url, url.replace('https://archive.org/', 'https://www.archive.org/')] : [];
   }
 
   function psBtnFor(key){ ensureBody(+String(key).split(':')[0]); return document.querySelector(`.ps-play-btn[data-ps="${key}"]`); }
@@ -1593,6 +1715,7 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
   function resetPsVerse(el){
     if(!el) return;
     el.classList.remove('ps-speaking');
+    clearProgress(el);
     const b = el.querySelector('.ps-play-btn');
     if(b) b.classList.remove('playing');
   }
@@ -1613,12 +1736,46 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
   function stopPashto(keepMode){
     psToken++;
     clearPsPauseTimer();
+    if(psLoadTimer){ clearTimeout(psLoadTimer); psLoadTimer = null; }
     if(psAudio){ try{ psAudio.pause(); }catch(e){} }
-    if(psVerse) resetPsVerse(psVerse);
+    if(psVerse){ resetPsVerse(psVerse); clearProgress(psVerse); }
     psVerse = null; psKey = null; psPlaying = false;
-    if(!keepMode){ psAll = false; psAllSurah = null; }
+    if(!keepMode){ psAll = false; psAllSurah = null; psEndKey = null; }
     syncPsAll();
     if(!keepMode) document.querySelectorAll('.ps-surah-btn.playing').forEach(b => b.classList.remove('playing'));
+  }
+
+  function updatePashtoProgress(){
+    if(!psPlaying || !psAudio || !psVerse || !psKey) return;
+    const duration = psAudio.duration;
+    if(!isFinite(duration) || duration <= 0) return;
+    const parts = String(psKey).split(':').map(Number);
+    const surah = surahByN(parts[0]);
+    if(!surah) return;
+    const segmentStart = parts[1] / surah.verses.length;
+    const segmentEnd = Math.min(1, (parts[1] + 1) / surah.verses.length);
+    const segmentDuration = Math.max(0.1, (segmentEnd - segmentStart) * duration);
+    const elapsed = Math.max(0, psAudio.currentTime - segmentStart * duration);
+    document.dispatchEvent(new CustomEvent('quran:pro-audio-progress', {detail:{percent:elapsed / segmentDuration * 100, current:fmt(elapsed), duration:fmt(segmentDuration)}}));
+    const p = psVerse.querySelector('.v-prog');
+    if(p){
+      p.classList.add('on');
+      const i = p.querySelector('.bar i'), t = p.querySelector('.t');
+      if(i) i.style.width = Math.min(100, elapsed / segmentDuration * 100) + '%';
+      if(t) t.textContent = fmt(elapsed) + ' / ' + fmt(segmentDuration);
+    }
+    if(psAudio.currentTime >= segmentEnd * duration - 0.15){
+      if(proRepeat === 'infinite' || (proRepeat === '3' && proRepeatCount < 2)){
+        proRepeatCount++;
+        psAudio.currentTime = segmentStart * duration;
+        psAudio.play().catch(error => logAudioError('Pashto', psAudio.src, psAudio, error));
+        return;
+      }
+      proRepeatCount = 0;
+      psAudio.pause();
+      if(psAll || proAutoNext) advancePashto();
+      else stopPashto();
+    }
   }
 
   function speakPashto(key, opts){
@@ -1645,67 +1802,102 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
       verse.scrollIntoView({behavior:'auto', block:'center'});
     }
 
-    const url = psUrl(surahN);
-    if(!url){ stopPashto(); showPsNote('error'); return; }
+    const urls = psUrls(surahN);
+    if(!urls.length){ stopPashto(); showPsNote('error'); return; }
     const ratio = psSeekFor(surahN, verseIdx);
+    psAudio && (psAudio.playbackRate = proSpeed);
+    proRepeatCount = 0;
+    const progress = verse.querySelector('.v-prog');
+    if(progress) progress.classList.add('on');
 
     if(!psAudio){
       psAudio = new Audio();
       psAudio.preload = 'none';
+      psAudio.addEventListener('play', () => document.dispatchEvent(new CustomEvent('quran:pro-player-update')));
+      psAudio.addEventListener('pause', () => document.dispatchEvent(new CustomEvent('quran:pro-player-update')));
+      psAudio.addEventListener('timeupdate', updatePashtoProgress);
       psAudio.addEventListener('ended', () => {
         if(psAll){ advancePashto(); return; }
         stopPashto();
       });
-      psAudio.addEventListener('error', () => {
-        stopPashto();
-        showToast('پښتو آواز دستیاب نه دی');
-        showPsNote('error');
-      });
     }
 
-    const start = () => {
+    let attempt = 0;
+    const fail = () => {
       if(token !== psToken) return;
-      try{
-        const dur = psAudio.duration;
-        if(isFinite(dur) && dur > 0) psAudio.currentTime = ratio * dur;
-      }catch(e){}
-      const p = psAudio.play();
-      if(p && p.catch){
-        p.catch(() => {
-          if(token !== psToken) return;
-          stopPashto();
-          showToast('پښتو آواز پیل نشو — بیا هڅه وکړئ');
-        });
-      }
+      stopPashto();
+      showToast('پښتو آواز دستیاب نه دی');
+      showPsNote('error');
     };
-
-    if(psLoadedSurah === surahN && psAudio.src){
-      start();
-    } else {
-      psLoadedSurah = surahN;
+    const tryNext = () => {
+      if(token !== psToken) return;
+      if(attempt >= urls.length){ fail(); return; }
+      const url = urls[attempt++];
+      psLoadedSurah = null;
+      psAudio.pause();
+      psAudio.muted = true;
       psAudio.src = url;
-      psAudio.load();
-      const onMeta = () => { psAudio.removeEventListener('loadedmetadata', onMeta); start(); };
-      psAudio.addEventListener('loadedmetadata', onMeta);
-      /* if metadata never arrives, surface the failure instead of hanging */
-      setTimeout(() => {
-        if(token !== psToken) return;
-        if(psAudio.readyState < 1 && psPlaying){
+      psAudio.playbackRate = proSpeed;
+      let settled = false;
+      const cleanup = () => {
+        psAudio.removeEventListener('loadedmetadata', onMeta);
+        psAudio.removeEventListener('error', onError);
+        if(psLoadTimer){ clearTimeout(psLoadTimer); psLoadTimer = null; }
+      };
+      const onError = () => {
+        if(settled || token !== psToken) return;
+        settled = true;
+        cleanup();
+        logAudioError('Pashto', url, psAudio, psAudio.error);
+        tryNext();
+      };
+      const onMeta = () => {
+        if(settled || token !== psToken) return;
+        settled = true;
+        cleanup();
+        psLoadedSurah = surahN;
+        try{ psAudio.currentTime = ratio * psAudio.duration; }catch(e){}
+        psAudio.muted = false;
+        psAudio.play().catch(error => {
+          if(token !== psToken) return;
+          logAudioError('Pashto', url, psAudio, error);
           stopPashto();
-          showPsNote('error');
-        }
+          showToast('آواز چلانے کے لیے دوبارہ دبائیں');
+        });
+      };
+      psAudio.addEventListener('loadedmetadata', onMeta);
+      psAudio.addEventListener('error', onError);
+      psAudio.load();
+      // Unlock media playback during the tap; metadata may arrive later.
+      psAudio.play().catch(error => {
+        if(token !== psToken || (error && error.name !== 'NotAllowedError')) return;
+        logAudioError('Pashto', url, psAudio, error);
+        stopPashto();
+        showToast('آواز چلانے کے لیے دوبارہ دبائیں');
+      });
+      psLoadTimer = setTimeout(() => {
+        if(settled || token !== psToken) return;
+        settled = true;
+        cleanup();
+        logAudioError('Pashto', url, psAudio, new Error('Audio metadata timeout'));
+        tryNext();
       }, 12000);
-    }
+    };
+    if(psLoadedSurah === surahN && psAudio.src){
+      try{ psAudio.currentTime = ratio * psAudio.duration; }catch(e){}
+      psAudio.muted = false;
+      psAudio.play().catch(error => {
+        logAudioError('Pashto', psAudio.src, psAudio, error);
+        stopPashto();
+        showToast('آواز چلانے کے لیے دوبارہ دبائیں');
+      });
+    } else tryNext();
   }
 
   function advancePashto(){
-    if(psAllSurah == null){ stopPashto(); return; }
-    ensureBody(psAllSurah);
-    const verses = [...document.querySelectorAll(`.verse[data-surah="${psAllSurah}"]`)];
-    const idx = verses.findIndex(v => {
-      const b = v.querySelector('.ps-play-btn');
-      return b && b.dataset.ps === psKey;
-    });
+    if(psKey === psEndKey){ stopPashto(); return; }
+    const verses = [...document.querySelectorAll('.verse')];
+    const idx = psVerse ? verses.indexOf(psVerse) : -1;
     const nx = idx >= 0 ? verses[idx + 1] : null;
     if(!nx){ stopPashto(); return; }
     const b = nx.querySelector('.ps-play-btn');
@@ -1742,6 +1934,8 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
     const first = document.querySelector(`.verse[data-surah="${n}"] .ps-play-btn`);
     if(!first) return;
     psAll = true; psAllSurah = n;
+    psEndKey = `${n}:${surahByN(n).count - 1}`;
+    proRepeatCount = 0;
     syncPsAll();
     document.querySelectorAll('.ps-surah-btn').forEach(b => b.classList.toggle('playing', +b.dataset.psSurah === n));
     speakPashto(first.dataset.ps, {scroll:true});
@@ -1928,6 +2122,7 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
   let saveTimer;
   const savePos = () => {
     if(searchEl.value) return;
+    try { if (JSON.parse(localStorage.getItem('quran-pro-prefs') || '{}').continueReading === false) return; } catch(e) {}
     const verses = [...document.querySelectorAll('.verse')];
     const mid = window.innerHeight * 0.38;
     let best = null, bestD = Infinity;
@@ -1943,6 +2138,7 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
           n: +best.dataset.surah, v: +best.dataset.verse, t: Date.now()
         }));
       }catch(e){}
+      root.dispatchEvent(new CustomEvent('quran:pro-read-position', {detail:{surah:+best.dataset.real, ayah:+best.dataset.ayah}}));
     }
   };
   let histTimer;
@@ -2252,5 +2448,100 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
       if(link) goTo(link.dataset.target, {history:false});
     }
   } catch {}
+
+  function proPosition(){
+    if(curKey){ const [surah,ayah]=curKey.split(':').map(Number); return {surah,ayah}; }
+    if(urKey || psKey){ const [surah,index]=String(urKey || psKey).split(':').map(Number); return {surah,ayah:index + 1}; }
+    const at = verseAtProbe();
+    if(at) return {surah:at.s, ayah:at.a};
+    try { const p = JSON.parse(localStorage.getItem('quran-pos') || 'null'); if(p && p.n) return {surah:+p.n, ayah:+p.v || 1}; } catch(e){}
+    return {surah:1, ayah:1};
+  }
+  function proStopAll(){ stopAudio(); stopUrdu(); stopPashto(); }
+  function proKeyPosition(step){
+    const at = proPosition(); let index = SURAHS.slice(0, at.surah - 1).reduce((n,s)=>n+s.count,0) + at.ayah - 1;
+    index = Math.max(0, Math.min(6235, index + step));
+    for(const s of SURAHS){ if(index < s.count) return {surah:s.n, ayah:index + 1}; index -= s.count; }
+    return {surah:114, ayah:6};
+  }
+  function proPlayAt(language, pos){
+    proStopAll();
+    goToVerse(pos.surah, pos.ayah, {history:false});
+    if(language === 'ur') speakUrdu(`${pos.surah}:${pos.ayah - 1}`, {scroll:false});
+    else if(language === 'ps') speakPashto(`${pos.surah}:${pos.ayah - 1}`, {scroll:false});
+    else loadAndPlay(pos.surah, pos.ayah, {force:true});
+  }
+  function proPlayRange(language, startSurah, startAyah, endSurah, endAyah){
+    proStopAll(); goToVerse(startSurah, startAyah, {history:false});
+    if(language === 'ar'){
+      playAll = true; playAllSurah = startSurah; playEndKey = `${endSurah}:${endAyah}`; syncPlayAllBtn();
+      loadAndPlay(startSurah, startAyah, {force:true});
+    } else if(language === 'ur'){
+      urAll = true; urAllSurah = startSurah; urEndKey = `${endSurah}:${endAyah - 1}`; syncUrAll();
+      speakUrdu(`${startSurah}:${startAyah - 1}`, {scroll:false});
+    } else {
+      psAll = true; psAllSurah = startSurah; psEndKey = `${endSurah}:${endAyah - 1}`; syncPsAll();
+      speakPashto(`${startSurah}:${startAyah - 1}`, {scroll:false});
+    }
+  }
+  function proMiniAction(action, value){
+    const language = psPlaying ? 'ps' : urPlaying ? 'ur' : curKey ? 'ar' : 'ar';
+    const media = language === 'ps' ? psAudio : language === 'ur' ? urAudio : audio;
+    if(action === 'sleep'){
+      if(proSleepTimer) clearTimeout(proSleepTimer);
+      proSleepTimer = setTimeout(proStopAll, Number(value || 15) * 60000); return;
+    }
+    if(action === 'pause') { if(psPlaying) psAudio && psAudio.pause(); else if(urPlaying) urAudio.pause(); else audio.pause(); return; }
+    if(action === 'play') { if(media && (curKey || urKey || psKey)) media.play().catch(error=>logAudioError(language, media.src, media, error)); else proPlayAt(language, proPosition()); return; }
+    if(action === 'toggle'){
+      if((psPlaying || urPlaying || curKey) && media && !media.paused){ media.pause(); return; }
+      if((psPlaying || urPlaying || curKey) && media){ media.play().catch(error=>logAudioError(language, media.src, media, error)); return; }
+      proPlayAt(language, proPosition()); return;
+    }
+    if(action === 'next' || action === 'previous'){
+      const pos = proKeyPosition(action === 'next' ? 1 : -1);
+      proPlayAt(language, pos);
+    }
+  }
+  function proSettingChanged(key, value){
+    const html = document.documentElement;
+    if(key === 'theme') applyTheme(value);
+    if(key === 'fontSize'){
+      const scale = ({small:.86, medium:1, large:1.14, xl:1.3})[String(value)] || 1;
+      arSize = +(2.05 * scale).toFixed(2); urSize = +(1.22 * scale).toFixed(2); psSize = +(1.16 * scale).toFixed(2); applyFonts();
+    }
+    if(key === 'arabicFont') html.setAttribute('data-quran-font', value);
+    if(key === 'showUrdu') html.classList.toggle('pro-hide-urdu', !value);
+    if(key === 'showPashto') applyPsOn(!!value);
+    if(key === 'showTransliteration') html.classList.toggle('pro-translit-on', !!value);
+    if(key === 'showEnglish'){
+      html.classList.toggle('pro-show-english', !!value);
+      if(value && !ENGLISH_TEXT && !englishLoadPromise){
+        englishLoadPromise = fetch('/quran/english-pickthall.json', {cache:'force-cache'}).then(res=>{if(!res.ok) throw new Error(`English translation request failed: ${res.status}`); return res.json();}).then(data=>{
+          ENGLISH_TEXT = data;
+          document.querySelectorAll('.verse').forEach(v=>{ const s=+v.dataset.real, a=+v.dataset.ayah; const out=v.querySelector('.v-english'); if(out) out.textContent=ENGLISH_TEXT[s]?.[a-1] || ''; });
+        }).catch(error=>{ console.error('[Quran Reader] English translation load failed', error); englishLoadPromise=null; });
+      }
+    }
+    if(key === 'reciter') setReciter(value);
+    if(key === 'speed'){ proSpeed = Number(value) || 1; [audio, urAudio, psAudio].forEach(media=>{if(media) media.playbackRate=proSpeed;}); }
+    if(key === 'autoNext') proAutoNext = !!value && !JSON.parse(localStorage.getItem('quran-pro-prefs') || '{}').oneSabaq;
+    if(key === 'oneSabaq') proAutoNext = !value && !!JSON.parse(localStorage.getItem('quran-pro-prefs') || '{}').autoNext;
+    if(key === 'repeat') proRepeat = value;
+    if(key === 'sleepMinutes'){
+      if(proSleepTimer) clearTimeout(proSleepTimer);
+      proSleepTimer = value ? setTimeout(proStopAll, Number(value) * 60000) : null;
+    }
+    if(key === 'autoDownload' && value && 'serviceWorker' in navigator){
+      navigator.serviceWorker.ready.then(reg=>{const worker=navigator.serviceWorker.controller || reg.active; worker?.postMessage({type:'CACHE_CORPUS'}); worker?.postMessage({type:'CACHE_ENGLISH'});}).catch(error=>console.warn('[Quran Reader] Offline prefetch could not start', error));
+    }
+  }
+  mountProFeatures({
+    surahs:SURAHS, juz:JUZ,
+    navigate:(surah, ayah=1)=>goToVerse(surah, ayah, {history:false}),
+    playRange:proPlayRange, miniAction:proMiniAction, settingChanged:proSettingChanged,
+    currentPosition:proPosition,
+    currentAudio:()=>{const media=psPlaying?psAudio:urPlaying?urAudio:curKey?audio:null; const label=psPlaying?'Pashto':urPlaying?'Urdu':curKey?'Arabic':'none'; return media?.paused ? `${label} paused` : label;}
+  });
 
 }

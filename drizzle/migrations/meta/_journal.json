@@ -15,6 +15,20 @@
       "when": 1795208425626,
       "tag": "0001_pretty_banshee",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795402806734,
+      "tag": "0002_reader_data_sync",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795420000000,
+      "tag": "0003_password_reset_tokens",
+      "breakpoints": true
     }
   ]
 }

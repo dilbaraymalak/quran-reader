@@ -1,12 +1,13 @@
+import { createHash, randomBytes } from "node:crypto";
 import type { Context } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { SignJWT, jwtVerify } from "jose";
 import { compare, hash as bcryptHash } from "bcryptjs";
-import { eq } from "drizzle-orm";
+import { and, eq, gt } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { db } from "./db";
 import { isUniqueViolation } from "./db-errors";
-import { users } from "../../drizzle/schema";
+import { passwordResetTokens, users } from "../../drizzle/schema";
 import { env } from "./env";
 import { sessionCookieName, type UserRole } from "../../shared/constants";
 import type { SessionUser } from "../../shared/types";
@@ -164,4 +165,48 @@ export async function registerLocalUser(email: string, password: string, name?: 
     }
     throw e;
   }
+}
+
+/** Issue a short-lived, single-use reset token. Only non-production localhost
+ * responses return the raw token; production sends the link to a configured
+ * authenticated mail webhook and always returns an enumeration-safe result. */
+export async function issuePasswordReset(email: string): Promise<{ resetCode?: string }> {
+  if (env.authProvider !== "local") throw noAccountsError();
+  if (env.isProd && (!env.passwordResetEmailWebhookUrl || !env.passwordResetEmailWebhookSecret || !env.publicAppUrl)) {
+    throw new Error("Password reset email is not configured. Set PASSWORD_RESET_EMAIL_WEBHOOK_URL, PASSWORD_RESET_EMAIL_WEBHOOK_SECRET, and PUBLIC_APP_URL.");
+  }
+  const [user] = await db.select({ id: users.id, email: users.email, passwordHash: users.passwordHash }).from(users).where(eq(users.email, email.toLowerCase())).limit(1);
+  if (!user?.passwordHash) return {};
+  const token = randomBytes(32).toString("base64url");
+  const tokenHash = createHash("sha256").update(token).digest("hex");
+  await db.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, user.id));
+  await db.insert(passwordResetTokens).values({ tokenHash, userId: user.id, expiresAt: new Date(Date.now() + 15 * 60_000) });
+  if (env.isProd) {
+    const link = `${env.publicAppUrl.replace(/\/$/, "")}/forgot-password?token=${encodeURIComponent(token)}`;
+    const response = await fetch(env.passwordResetEmailWebhookUrl, {
+      method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${env.passwordResetEmailWebhookSecret}` },
+      body: JSON.stringify({ to: user.email, subject: "Reset your Quran Reader password", resetUrl: link, expiresInMinutes: 15 }),
+    });
+    if (!response.ok) {
+      await db.delete(passwordResetTokens).where(eq(passwordResetTokens.tokenHash, tokenHash));
+      throw new Error("Password reset email could not be delivered.");
+    }
+    return {};
+  }
+  return { resetCode: token };
+}
+
+/** Change password only after atomically consuming an unexpired token. */
+export async function resetLocalPassword(token: string, password: string): Promise<void> {
+  if (env.authProvider !== "local") throw noAccountsError();
+  const tokenHash = createHash("sha256").update(token).digest("hex");
+  const [valid] = await db.select({ userId: passwordResetTokens.userId }).from(passwordResetTokens)
+    .where(and(eq(passwordResetTokens.tokenHash, tokenHash), gt(passwordResetTokens.expiresAt, new Date()))).limit(1);
+  if (!valid) throw new AuthError("Reset code is invalid or expired.");
+  const [consumed] = await db.delete(passwordResetTokens).where(and(
+    eq(passwordResetTokens.tokenHash, tokenHash), gt(passwordResetTokens.expiresAt, new Date()),
+  )).returning({ userId: passwordResetTokens.userId });
+  if (!consumed) throw new AuthError("Reset code is invalid or expired.");
+  const passwordHash = await bcryptHash(password, 10);
+  await db.update(users).set({ passwordHash }).where(eq(users.id, consumed.userId));
 }

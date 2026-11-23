@@ -10,3 +10,22 @@ export interface SessionUser {
   name: string | null;
   role: UserRole;
 }
+
+/** Account-synced reader data stored per user. */
+export interface ReaderData {
+  bookmarks: Array<{ surah: number; ayah: number }>;
+  lastBookmark: { surah: number; ayah: number } | null;
+  favorites: Array<{ surah: number }>;
+  daily: { days: Record<string, string[]> };
+  notes: Record<string, string>;
+  highlights: Record<string, boolean>;
+}
+
+export const EMPTY_READER_DATA: ReaderData = {
+  bookmarks: [],
+  lastBookmark: null,
+  favorites: [],
+  daily: { days: {} },
+  notes: {},
+  highlights: {},
+};

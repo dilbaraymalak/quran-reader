@@ -1,4 +1,5 @@
-import { pgTable, uuid, text, timestamp, index, bigint, integer, boolean } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, timestamp, index, bigint, integer, boolean, jsonb } from "drizzle-orm/pg-core";
+import type { ReaderData } from "../shared/types";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // SYSTEM TABLE — managed by the scaffold. The Agent MUST NOT redefine or drop
@@ -18,6 +19,13 @@ export const users = pgTable("users", {
   role: text("role").notNull().default("user"), // 'user' | 'admin'
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const passwordResetTokens = pgTable("password_reset_tokens", {
+  tokenHash: text("token_hash").primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("password_reset_user_idx").on(t.userId), index("password_reset_expiry_idx").on(t.expiresAt)]);
 
 // SYSTEM TABLE — managed by the scaffold, written by server/_core/storage.ts.
 // The Agent MUST NOT redefine, rename or drop it: `_core` inserts into it, so a
@@ -87,6 +95,9 @@ export const userPreferences = pgTable(
     // Continue-reading position; null until the reader has scrolled anything.
     continueSurah: integer("continue_surah"), // 1–114
     continueVerse: integer("continue_verse"),
+    readerData: jsonb("reader_data").$type<ReaderData>().notNull().default({
+      bookmarks: [], lastBookmark: null, favorites: [], daily: { days: {} }, notes: {}, highlights: {},
+    }),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("user_preferences_user_idx").on(t.userId)],
