@@ -49,6 +49,25 @@ const originalText = new WeakMap<Text, string>();
 const translatedText = new WeakMap<Text, string>();
 const activeLanguage = new WeakMap<HTMLElement, UiLanguage>();
 const observers = new WeakMap<HTMLElement, MutationObserver>();
+function getOrStoreOriginalAttribute(element: HTMLElement, attribute: string, current: string): string {
+  const camelAttribute = attribute.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
+  const datasetKey = `uiOriginal${camelAttribute[0].toUpperCase()}${camelAttribute.slice(1)}`;
+  const dataAttribute = `data-ui-original-${attribute}`;
+  try {
+    const stored = (element.dataset as Record<string, string | undefined>)[datasetKey];
+    if (stored !== undefined) return stored;
+  } catch { /* DOMStringMap implementations can reject unusual keys */ }
+  try {
+    const stored = element.getAttribute(dataAttribute);
+    if (stored !== null) return stored;
+  } catch { /* fall back to the current attribute below */ }
+  try { (element.dataset as Record<string, string>)[datasetKey] = current; }
+  catch {
+    try { element.setAttribute(dataAttribute, current); }
+    catch { /* Translation remains best-effort; never break reader rendering. */ }
+  }
+  return current;
+}
 export function applyUiLanguage(root: HTMLElement, language: UiLanguage): void {
   activeLanguage.set(root, language);
   const code = language === "اردو" ? "ur" : language === "پښتو" ? "ps" : "en";
@@ -81,9 +100,9 @@ export function applyUiLanguage(root: HTMLElement, language: UiLanguage): void {
     for (const attribute of ["aria-label", "title", "placeholder"]) {
       const value = element.getAttribute(attribute);
       if (!value) continue;
-      const dataKey = `uiOriginal${attribute[0].toUpperCase()}${attribute.slice(1)}`;
-      const original = (element.dataset as Record<string, string | undefined>)[dataKey] || value;
-      (element.dataset as Record<string, string>)[dataKey] = original;
+      let original = value;
+      try { original = getOrStoreOriginalAttribute(element, attribute, value); }
+      catch { /* a browser quirk must never blank the Quran reader */ }
       const translated = translateUiText(original, language);
       if (translated !== value) element.setAttribute(attribute, translated);
     }
