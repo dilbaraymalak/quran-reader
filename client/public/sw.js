@@ -5,11 +5,10 @@
 
      1. APP SHELL  — the HTML, the JS/CSS bundles, the icons. Cached so a
         second visit paints without a network round trip.
-     2. CORPUS     — /quran/corpus.json(.gz), 4.3 MB of immutable Quran text.
-        Cache-first forever: it never changes, and re-downloading it on every
-        visit is the single most expensive thing this app could do.
+     2. QURAN DATA — catalogue plus 30 Parah files. Parah chunks are fetched
+        on demand and cached individually; the full Quran is never prefetched.
      3. OFFLINE    — a navigation with no network is answered from the cached
-        shell, so the reader opens and reads from the cached corpus.
+        shell; visited Parah files are cached by the page and service worker.
 
    What is deliberately NOT cached: /trpc and /api. Those carry the session
    cookie and the account's preferences. A cached auth response would show a
@@ -25,21 +24,15 @@
    the dev loop is worse than no service worker.
    ========================================================================== */
 
-const VERSION = "v2";
+const VERSION = "v3";
 const SHELL_CACHE = `quran-shell-${VERSION}`;
 const ASSET_CACHE = `quran-assets-${VERSION}`;
-const CORPUS_CACHE = `quran-corpus-${VERSION}`;
 
 /* The minimum needed to boot offline. Hashed bundles are discovered at
    runtime instead of listed here — their names change every build, and a
    hardcoded list would 404 on the next deploy and fail the whole install. */
 const SHELL_URLS = ["/", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
 
-/* The Quran text itself. Pre-cached at install, because on a FIRST visit the
-   worker is not controlling yet: the page's own corpus request never reaches
-   the fetch handler, so without this an offline reload would have the shell
-   and no verses. This is the one file that makes offline reading real. */
-const CORPUS_URLS = ["/quran/corpus.json.gz", "/quran/corpus.json"];
 
 /* Never touched by the worker. */
 const BYPASS = [
@@ -112,25 +105,6 @@ self.addEventListener("install", (event) => {
         /* ignore: the runtime handler still caches them on the next visit */
       }
 
-      /* The corpus, for the same first-visit reason. Cached separately and
-         tolerantly: it is 1–4 MB, and a slow or failed download must not fail
-         the install (the runtime handler will fill it in on the next visit). */
-      try {
-        const corpusCache = await caches.open(CORPUS_CACHE);
-        await Promise.all(
-          CORPUS_URLS.map(async (u) => {
-            try {
-              const res = await fetch(u, { cache: "reload" });
-              if (res.ok) await corpusCache.put(u, res);
-            } catch {
-              /* ignore */
-            }
-          }),
-        );
-      } catch {
-        /* ignore */
-      }
-
       await self.skipWaiting();
     })(),
   );
@@ -140,7 +114,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
-      const keep = new Set([SHELL_CACHE, ASSET_CACHE, CORPUS_CACHE]);
+      const keep = new Set([SHELL_CACHE, ASSET_CACHE]);
       const names = await caches.keys();
       await Promise.all(names.map((n) => (keep.has(n) ? null : caches.delete(n))));
       await self.clients.claim();
@@ -187,11 +161,11 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  /* Corpus: cache-first. Immutable, and the biggest win offline. */
+  /* Catalogue and Parah chunks: cache-first, one requested file at a time. */
   if (isCorpus(url)) {
     event.respondWith(
       (async () => {
-        const cache = await caches.open(CORPUS_CACHE);
+        const cache = await caches.open(ASSET_CACHE);
         const hit = await cache.match(req);
         if (hit) return hit;
         const res = await fetch(req);
@@ -230,24 +204,9 @@ self.addEventListener("fetch", (event) => {
 self.addEventListener("message", (event) => {
   const data = event.data || {};
   if (data.type === "SKIP_WAITING") self.skipWaiting();
-  if (data.type === "CACHE_CORPUS") {
-    event.waitUntil(
-      (async () => {
-        const cache = await caches.open(CORPUS_CACHE);
-        for (const u of ["/quran/corpus.json.gz", "/quran/corpus.json"]) {
-          try {
-            const res = await fetch(u);
-            if (res.ok) await cache.put(u, res);
-          } catch {
-            /* ignore */
-          }
-        }
-      })(),
-    );
-  }
   if (data.type === "CACHE_ENGLISH") {
     event.waitUntil((async () => {
-      const cache = await caches.open(CORPUS_CACHE);
+      const cache = await caches.open(ASSET_CACHE);
       try {
         const response = await fetch("/quran/english-pickthall.json");
         if (response.ok) await cache.put("/quran/english-pickthall.json", response);

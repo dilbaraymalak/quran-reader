@@ -228,3 +228,9 @@
     display: none !important;
   }
 }
+.reader-sabaq-skeleton {
+  width:min(680px,calc(100% - 32px)); height:180px; margin:24px auto;
+  border-radius:12px; background:linear-gradient(90deg,#eee9df 25%,#f7f4ee 37%,#eee9df 63%);
+  background-size:400% 100%; animation:reader-skeleton 1.2s ease infinite;
+}
+@keyframes reader-skeleton { to { background-position:100% 0; } }

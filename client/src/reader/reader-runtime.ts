@@ -197,6 +197,7 @@ const READER_BODY = `
     </div>
 
     <div class="search-note" id="searchNote"></div>
+    <div class="sabaq-pager" id="sabaqPager"><button type="button" id="sabaqPrev">پچھلا سبق</button><span id="sabaqLabel"></span><button type="button" id="sabaqNext">اگلا سبق</button></div>
 
     <div class="voice-note" id="voiceNote">
       <div id="voiceNoteText"></div>
@@ -224,10 +225,12 @@ const READER_BODY = `
 
 `;
 
+export type SurahRow = [number,string,string,string,number,string,number,Array<[string,string]>];
 export interface Corpus {
-  surahs: (string | number | (string[] )[])[][];
+  surahs: SurahRow[];
   pashto: Record<string, string[]>;
 }
+export interface ParahChunk { parah:number; ayahs:Array<[number,number,string,string,string]> }
 
 let mounted = false;
 
@@ -236,7 +239,7 @@ let mounted = false;
  * Safe to call once per page; a second call is a no-op so React strict-mode
  * double-effects cannot double-render the whole Quran.
  */
-export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
+export function mountReader(CORPUS: Corpus, root: HTMLElement, fetchParah:(n:number)=>Promise<ParahChunk>): void {
   if (mounted) return;
   mounted = true;
 
@@ -255,6 +258,18 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
     };
   });
   let PASHTO_PS = CORPUS.pashto;
+  let currentParah = 1;
+  let sabaqOffset = 0;
+  const fetchedParahs = new Set([1]);
+  async function requireParah(n:number){
+    if(fetchedParahs.has(n)) return;
+    const chunk=await fetchParah(n);
+    for(const [sn,ay,ar,ur,ps] of chunk.ayahs){
+      SURAHS[sn-1].verses[ay-1]=[ar,ur];
+      (PASHTO_PS[sn] ||= [])[ay-1]=ps;
+    }
+    fetchedParahs.add(n);
+  }
   let ENGLISH_TEXT = null;
   let englishLoadPromise = null;
   /* the 30 ajza, filled in by renderSurahs() — declared here so the verse
@@ -529,18 +544,23 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
      LAZY SURAH BODIES
      Only the surahs near the viewport are materialised. Everything else is an
      empty placeholder with a reserved height, so the page stays light while
-     navigation, search and audio still see the full Quran.
+     navigation, search and audio use the currently loaded Parah data.
      ============================================================ */
   const BODY_H = 3000;   // reserved height for an un-rendered surah
   function surahByN(n){ return SURAHS.find(s => s.n === n); }
 
   function bodyHTML(s){
     let h = '';
+    const juz=parahInfo(currentParah);
+    const pageStart=(VERSE_OFF[juz[3]]||0)+juz[4]-1+sabaqOffset;
     if(s.bismillah){
       h += `<div class="bismillah">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>
             <div class="bismillah-ur">اللہ کے نام سے جو بڑا مہربان، نہایت رحم والا ہے</div>`;
     }
     s.verses.forEach((v, vi) => {
+      if(!v) return;
+      const ordinal=(VERSE_OFF[s.n]||0)+vi;
+      if(parahForVerse(s.n,vi+1)!==currentParah || ordinal<pageStart || ordinal>=pageStart+15) return;
       const vnum = s.n + ':' + (vi+1);
       const ayah = vi + 1;
       const vAr = v[0], vUr = v[1];
@@ -621,45 +641,9 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
     const box = document.querySelector(`.surah-body[data-body="${n}"]`);
     return !!(box && box.dataset.done === '1');
   }
-  /* render the surahs around the viewport, plus a margin either side */
-  /* Render every surah body, in idle chunks.
-
-     The reader used to materialise bodies lazily behind a guessed 3000px
-     placeholder. That guess is what made navigation slow and imprecise: a
-     verse's real offset was unknown until its surah rendered, so a jump had to
-     scroll, wait for layout, then correct itself up to 30 times.
-
-     Building all 114 bodies makes every offset real, so a tap lands exactly on
-     its verse in one synchronous scroll. But doing it in a single pass blocks
-     the main thread for seconds on 6,236 verses \u2014 the page freezes before it
-     is usable. So it runs in ~12ms slices: the reader is interactive at once
-     and fully rendered a moment later. Navigation renders whatever is still
-     missing above its target synchronously (see ensureBodiesUpTo), so a jump is
-     exact even if it happens during the first second. */
+  /* Render only the current 15-ayah Sabaq around the viewport. */
   function renderAllBodies(){
-    const boxes = [...document.querySelectorAll('.surah-body')].filter(b => b.dataset.done !== '1');
-    let i = 0;
-    const step = () => {
-      const t0 = performance.now();
-      while(i < boxes.length && performance.now() - t0 < 12){
-        const box = boxes[i++];
-        const s = surahByN(+box.dataset.body);
-        if(!s) continue;
-        box.innerHTML = bodyHTML(s);
-        box.dataset.done = '1';
-        box.style.minHeight = '';
-      }
-      if(i < boxes.length) setTimeout(step, 0);
-    };
-    step();
-  }
-  /* Materialise every surah up to and including `n`. A target's absolute offset
-     is the sum of the heights above it, so those bodies must be real before we
-     measure \u2014 otherwise the jump lands on a placeholder's guess. */
-  function ensureBodiesUpTo(n){
-    document.querySelectorAll('.surah').forEach(sec => {
-      if(+sec.dataset.surah <= n) ensureBody(+sec.dataset.surah);
-    });
+    renderNearby();
   }
   function renderNearby(){
     const vh = window.innerHeight;
@@ -668,6 +652,9 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
       if(r.bottom > -vh * 1.5 && r.top < vh * 2.5) ensureBody(+sec.dataset.surah);
     });
   }
+  const bodyObserver = new IntersectionObserver(entries => {
+    for(const entry of entries) if(entry.isIntersecting) ensureBody(+entry.target.dataset.surah);
+  }, {rootMargin:'1200px 0px', threshold:0});
   /* reserve height so the scrollbar does not jump as bodies materialise */
   function reserveBodies(){
     document.querySelectorAll('.surah-body').forEach(b => {
@@ -678,15 +665,7 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
   /* ============================================================
      NAVIGATION
      ============================================================ */
-  /* Jump straight to an element, in ONE synchronous scroll.
-
-     This used to be a measuring loop: bodies were materialised lazily behind a
-     guessed 3000px placeholder, so the real offset was unknown until the target
-     rendered. It scrolled, waited 90ms, then corrected up to 30 times at 110ms
-     each — the "load first, then scroll" delay, and the reason a tap felt
-     slow and drifted. Every surah body is now rendered up front (see
-     renderAllBodies), so the document's height is real and a single scrollTo
-     lands exactly on the target. No animation, no correction passes. */
+  /* Jump directly after the selected Parah and Sabaq have loaded. */
   function scrollToEl(el, block){
     if(!el) return;
     const r = el.getBoundingClientRect();
@@ -699,16 +678,26 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
     const el = document.getElementById(id);
     if(!el) return;
     rememberHere();                        // save the list position we leave
-    ensureBodiesUpTo(+el.dataset.surah);   // real heights above the target
+    const n=+el.dataset.surah, parah=parahForVerse(n,1);
+    currentParah=parah; sabaqOffset=0;
+    if(!fetchedParahs.has(parah)) requireParah(parah).then(()=>{refreshBodies();scrollToEl(el,'start');}).catch(showParahError);
+    else { refreshBodies(); scrollToEl(el,'start'); }
     lockNav();
-    scrollToEl(el, 'start');
     closeSidebar();
     if(!opts || opts.history !== false) pushNav();
   }
   /* Jump to a specific verse (used by the parah index). */
   function goToVerse(surahN, ayah, opts){
     rememberHere();
-    ensureBodiesUpTo(surahN);
+    const parah=parahForVerse(surahN,ayah), info=parahInfo(parah);
+    const target=(VERSE_OFF[surahN]||0)+ayah-1;
+    const first=(VERSE_OFF[info[3]]||0)+info[4]-1;
+    currentParah=parah; sabaqOffset=Math.floor((target-first)/15)*15;
+    if(!fetchedParahs.has(parah)){ requireParah(parah).then(()=>jumpToLoadedVerse(surahN,ayah,opts)).catch(showParahError); return; }
+    jumpToLoadedVerse(surahN,ayah,opts);
+  }
+  function jumpToLoadedVerse(surahN,ayah,opts){
+    refreshBodies(); ensureBody(surahN);
     const el = document.querySelector(`.verse[data-real="${surahN}"][data-ayah="${ayah}"]`);
     if(!el){ goTo('surah-' + surahN, opts); return; }
     lockNav();
@@ -718,6 +707,23 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
     links().forEach(l => l.classList.toggle('active', l.dataset.target === 'surah-' + surahN));
     if(!opts || opts.history !== false) pushNav();
   }
+  function refreshBodies(){
+    document.querySelectorAll('.surah-body').forEach(box=>{ box.dataset.done='0'; box.innerHTML=''; box.style.minHeight=BODY_H+'px'; });
+    renderNearby(); updateSabaqPager();
+  }
+  function showParahError(error){ console.error('Parah load failed',error); const note=document.querySelector('#searchNote'); note.textContent='یہ پارہ لوڈ نہیں ہو سکا۔ انٹرنیٹ دیکھ کر دوبارہ کوشش کریں۔'; note.classList.add('on'); }
+  function updateSabaqPager(){
+    const info=parahInfo(currentParah); if(!info) return;
+    const first=(VERSE_OFF[info[3]]||0)+info[4]-1;
+    const last=(VERSE_OFF[info[5]]||0)+info[6]-1;
+    const pages=Math.ceil((last-first+1)/15), page=Math.floor(sabaqOffset/15)+1;
+    const label=document.querySelector('#sabaqLabel');
+    if(label) label.textContent=`پارہ ${currentParah} · سبق ${page} / ${pages} · آیات ${Math.min(15,last-first+1-sabaqOffset)}`;
+    const prev=document.querySelector('#sabaqPrev'), next=document.querySelector('#sabaqNext');
+    if(prev) prev.disabled=sabaqOffset===0; if(next) next.disabled=page>=pages;
+  }
+  document.querySelector('#sabaqPrev')?.addEventListener('click',()=>{sabaqOffset=Math.max(0,sabaqOffset-15);refreshBodies();});
+  document.querySelector('#sabaqNext')?.addEventListener('click',()=>{const j=parahInfo(currentParah), first=(VERSE_OFF[j[3]]||0)+j[4]-1, last=(VERSE_OFF[j[5]]||0)+j[6]-1; if(first+sabaqOffset+15<=last){sabaqOffset+=15;refreshBodies();}});
   listEl.addEventListener('click', e => {
     const j = e.target.closest('.juz-link');
     if(j){ goToVerse(+j.dataset.juzSurah, +j.dataset.juzAyah); return; }
@@ -739,7 +745,7 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
   }, {rootMargin:'-90px 0px -70% 0px', threshold:0});
 
   function observeSurahs(){
-    document.querySelectorAll('.surah').forEach(s => spy.observe(s));
+    document.querySelectorAll('.surah').forEach(s => { spy.observe(s); bodyObserver.observe(s); });
   }
 
   /* ============================================================
@@ -2422,6 +2428,7 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
      INIT
      ============================================================ */
   renderSurahs();
+  updateSabaqPager();
   reserveBodies();
   renderAllBodies();
   observeSurahs();
@@ -2533,7 +2540,7 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement): void {
       proSleepTimer = value ? setTimeout(proStopAll, Number(value) * 60000) : null;
     }
     if(key === 'autoDownload' && value && 'serviceWorker' in navigator){
-      navigator.serviceWorker.ready.then(reg=>{const worker=navigator.serviceWorker.controller || reg.active; worker?.postMessage({type:'CACHE_CORPUS'}); worker?.postMessage({type:'CACHE_ENGLISH'});}).catch(error=>console.warn('[Quran Reader] Offline prefetch could not start', error));
+      navigator.serviceWorker.ready.then(reg=>{const worker=navigator.serviceWorker.controller || reg.active; worker?.postMessage({type:'CACHE_ENGLISH'});}).catch(error=>console.warn('[Quran Reader] Offline prefetch could not start', error));
     }
   }
   mountProFeatures({

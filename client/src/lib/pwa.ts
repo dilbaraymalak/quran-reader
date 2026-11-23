@@ -107,12 +107,6 @@ export function registerServiceWorker(): void {
   });
 }
 
-/** Ask the worker to pre-cache the corpus once the reader has loaded it. */
-export function warmCorpusCache(): void {
-  if (typeof navigator === "undefined" || !navigator.serviceWorker?.controller) return;
-  navigator.serviceWorker.controller.postMessage({ type: "CACHE_CORPUS" });
-}
-
 /**
  * Is the app actually able to reach its own server?
  *

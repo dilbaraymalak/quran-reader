@@ -34,8 +34,7 @@ const out =
 `/* ==========================================================================
    QURAN READER - ported from the single-file page (quran-urdu v15).
    The reader logic below is kept verbatim; only the data source changed:
-   SURAHS / PASHTO_PS are fetched from /quran/corpus.json instead of being
-   embedded in the document.
+   SURAHS metadata and Parah chunks are fetched on demand.
    ========================================================================== */
 ${logic}`;
 
@@ -44,7 +43,3 @@ fs.mkdirSync('/workspace/app/client/public/quran', { recursive: true });
 fs.writeFileSync('/workspace/app/client/src/quran-reader.css', css);
 fs.writeFileSync(P + 'reader-body.html', body);
 console.log('css=' + css.length + ' body=' + body.length + ' js=' + out.length);
-
-// Copy the corpus into the app's public dir (fetched once on load).
-fs.copyFileSync(P + 'corpus.json', '/workspace/app/client/public/quran/corpus.json');
-console.log('corpus copied: ' + fs.statSync('/workspace/app/client/public/quran/corpus.json').size);

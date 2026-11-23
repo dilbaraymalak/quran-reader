@@ -18,7 +18,7 @@ import "../reader/luxury-theme.css";
 import "../reader/reader-shell.css";
 import "../reader/pwa.css";
 import "../reader/pro-features.css";
-import { mountReader, type Corpus } from "../reader/reader-runtime";
+import { mountReader, type Corpus, type ParahChunk, type SurahRow } from "../reader/reader-runtime";
 import {
   hasReaderData,
   installLocalStorageHook,
@@ -31,68 +31,34 @@ import {
 import { useAuth } from "@/_core/useAuth";
 import AccountChip from "@/components/AccountChip";
 import InstallButton from "@/components/InstallButton";
-import { warmCorpusCache } from "@/lib/pwa";
-
-/**
- * Load the Quran corpus.
- *
- * A precompressed `corpus.json.gz` (1.0 MB vs 4.3 MB) is preferred, with the
- * plain copy as a guaranteed fallback — this one request gates the whole reader,
- * so it must never be able to blank the page.
- *
- * The subtlety: whether the `.gz` file arrives still compressed depends on the
- * host. If the server sets `Content-Encoding: gzip` the browser has ALREADY
- * inflated it, and piping that through DecompressionStream a second time throws.
- * So the payload is inspected rather than assumed: gzip's magic bytes (0x1f
- * 0x8b) mean "still compressed, inflate it"; anything else that parses as JSON
- * means "the transport already did it".
- */
-async function fetchWithTimeout(url: string, timeoutMs = 12000): Promise<Response> {
-  const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, { signal: controller.signal, cache: "force-cache" });
-  } finally {
-    window.clearTimeout(timeout);
-  }
+type Catalog = { surahs: Array<{ n:number; name:string; urdu:string; meaning:string; count:number; type:string; bismillah:number }>; parahRanges:number[][] };
+const dbOpen = (): Promise<IDBDatabase> => new Promise((resolve, reject) => {
+  const req = indexedDB.open("quran-parah-cache", 1);
+  req.onupgradeneeded = () => req.result.createObjectStore("parah");
+  req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error);
+});
+async function cachedParah(n:number): Promise<ParahChunk | null> {
+  try { const db=await dbOpen(); return await new Promise((resolve,reject)=>{ const r=db.transaction("parah").objectStore("parah").get(n); r.onsuccess=()=>resolve(r.result||null); r.onerror=()=>reject(r.error); }); } catch { return null; }
 }
-
-async function loadCorpus(): Promise<Corpus> {
-  try {
-    const res = await fetchWithTimeout("/quran/corpus.json.gz");
-    if (res.ok) {
-      const buf = await res.arrayBuffer();
-      const bytes = new Uint8Array(buf, 0, Math.min(2, buf.byteLength));
-      const isGzip = bytes[0] === 0x1f && bytes[1] === 0x8b;
-
-      if (isGzip) {
-        if (typeof DecompressionStream === "function") {
-          const stream = new Response(buf).body!.pipeThrough(new DecompressionStream("gzip"));
-          return JSON.parse(await new Response(stream).text()) as Corpus;
-        }
-        // No DecompressionStream: fall through to the plain copy below.
-      } else {
-        // Transport already inflated it.
-        return JSON.parse(new TextDecoder().decode(buf)) as Corpus;
-      }
-    }
-  } catch {
-    // Anything at all went wrong — use the plain copy.
-  }
-
-  let res: Response;
-  try {
-    res = await fetchWithTimeout("/quran/corpus.json");
-  } catch (e) {
-    const detail = e instanceof DOMException && e.name === "AbortError"
-      ? "قرآن کی مقامی معلومات لوڈ ہونے میں بہت وقت لگ رہا ہے۔"
-      : "قرآن کی مقامی معلومات تک رسائی نہیں ہو سکی۔";
-    throw new Error(`${detail} دوبارہ کوشش کریں۔`);
-  }
-  if (!res.ok) {
-    throw new Error(`قرآن کی معلومات لوڈ نہیں ہو سکیں (HTTP ${res.status})۔`);
-  }
-  return (await res.json()) as Corpus;
+async function saveParah(chunk:ParahChunk): Promise<void> {
+  try { const db=await dbOpen(); await new Promise<void>((resolve,reject)=>{ const tx=db.transaction("parah","readwrite"); tx.objectStore("parah").put(chunk,chunk.parah); tx.oncomplete=()=>resolve(); tx.onerror=()=>reject(tx.error); }); } catch { /* storage can be unavailable in private mode */ }
+}
+async function loadParah(n:number): Promise<ParahChunk> {
+  const saved=await cachedParah(n); if(saved) return saved;
+  const res=await fetch(`/quran/quran-parah-${n}.json`,{cache:"force-cache"});
+  if(!res.ok) throw new Error(`پارہ ${n} لوڈ نہیں ہو سکا۔`);
+  const chunk=await res.json() as ParahChunk; await saveParah(chunk); return chunk;
+}
+async function loadInitial(): Promise<{ corpus:Corpus; catalog:Catalog; first:ParahChunk }> {
+  const [catalogRes, first] = await Promise.all([
+    fetch("/quran/catalog.json",{cache:"force-cache"}), loadParah(1),
+  ]);
+  if(!catalogRes.ok) throw new Error("قرآن کی فہرست لوڈ نہیں ہو سکی۔");
+  const catalog=await catalogRes.json() as Catalog;
+  const surahs=catalog.surahs.map(s=>[s.n,s.name,s.urdu,s.meaning,s.count,s.type,s.bismillah,Array(s.count)] as SurahRow);
+  const pashto:Record<string,string[]>={};
+  for(const [sn,ay,ar,ur,ps] of first.ayahs){ surahs[sn-1][7][ay-1]=[ar,ur]; (pashto[sn] ||= [])[ay-1]=ps; }
+  return { corpus:{surahs,pashto},catalog,first };
 }
 
 export default function Reader() {
@@ -120,7 +86,7 @@ export default function Reader() {
 
     (async () => {
       try {
-        const corpus = await loadCorpus();
+        const { corpus, first } = await loadInitial();
         if (!Array.isArray(corpus?.surahs) || corpus.surahs.length !== 114) {
           throw new Error("قرآن کی معلومات نامکمل ہیں — 114 سورتیں درکار ہیں۔");
         }
@@ -151,14 +117,18 @@ export default function Reader() {
 
         const root = mountRef.current;
         if (!root) throw new Error("ریڈر نہیں کھل سکا۔");
-        mountReader(corpus, root);
+        const chunks = new Map<number, ParahChunk>([[1, first]]);
+        const pendingChunks = new Map<number, Promise<ParahChunk>>();
+        mountReader(corpus, root, async (n) => {
+          const known=chunks.get(n); if(known) return known;
+          const pending=pendingChunks.get(n); if(pending) return pending;
+          const request=loadParah(n).then(loaded=>{chunks.set(n,loaded);pendingChunks.delete(n);return loaded;},error=>{pendingChunks.delete(n);throw error;});
+          pendingChunks.set(n,request); return request;
+        });
         if (cancelled) return;
         mountedRef.current = true;
         setStatus("ready");
         if (account.user) pushRef.current();
-        // The corpus is in memory now; ask the worker to keep a copy so the
-        // next visit — and any offline visit — opens without a download.
-        warmCorpusCache();
       } catch (e) {
         if (cancelled) return;
         setError(e instanceof Error ? e.message : String(e));
@@ -182,27 +152,24 @@ export default function Reader() {
     <div className="reader-shell">
       <div ref={mountRef} id="quran-reader-root" />
 
-      {status !== "ready" && (
+      {status === "loading" && (
+        <div className="reader-sabaq-skeleton" role="status" aria-label="موجودہ سبق لوڈ ہو رہا ہے" />
+      )}
+      {status === "error" && (
         <div
-          className={`reader-splash${status === "error" ? " reader-splash-error" : ""}`}
-          role={status === "error" ? "alert" : "status"}
+          className="reader-splash reader-splash-error"
+          role="alert"
           aria-live="polite"
         >
           <div className="reader-splash-mark">قرآنِ کریم</div>
-          {status === "loading" ? (
-            <p>قرآنِ کریم لوڈ ہو رہا ہے…</p>
-          ) : (
-            <>
-              <p>{error}</p>
-              <button type="button" onClick={() => {
-                setError("");
-                setStatus("loading");
-                setRetryCount((n) => n + 1);
-              }}>
-                دوبارہ کوشش کریں
-              </button>
-            </>
-          )}
+          <p>{error}</p>
+          <button type="button" onClick={() => {
+            setError("");
+            setStatus("loading");
+            setRetryCount((n) => n + 1);
+          }}>
+            دوبارہ کوشش کریں
+          </button>
         </div>
       )}
 

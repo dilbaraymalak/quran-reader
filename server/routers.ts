@@ -114,7 +114,8 @@ const quranRouter = router({
   meta: publicProcedure.query(() => ({
     surahs: TOTAL_SURAHS,
     verses: TOTAL_VERSES,
-    corpusPath: "/quran/corpus.json",
+    catalogPath: "/quran/catalog.json",
+    parahPathTemplate: "/quran/quran-parah-{n}.json",
     names: SURAH_NAMES,
   })),
 });
