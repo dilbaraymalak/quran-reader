@@ -921,6 +921,47 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement, fetchParah:(n:num
   }catch(e){}
   function reciterObj(id){ return RECITERS.find(r => r.id === id) || RECITERS[0]; }
 
+  /* ============================================================
+     AUDIO PREFETCH — a verse used to wait on a fresh request every
+     time it was tapped: DNS, TLS, then the MP3 itself. The next verse
+     in the chain is fetched while the current one plays and kept as a
+     blob, so tapping it starts at once. Only a few files are kept in
+     memory; a failed prefetch is silent and the normal source chain
+     still runs.
+     ============================================================ */
+  const PREFETCH_LIMIT = 6;
+  const prefetchCache = new Map();      // id -> Blob
+  const prefetchPending = new Set();    // ids already being fetched
+  function cachedAudio(id){ return prefetchCache.get(id) || null; }
+  function prefetchAudio(id, urls){
+    if(!urls || !urls.length || prefetchCache.has(id) || prefetchPending.has(id)) return;
+    prefetchPending.add(id);
+    const tryUrl = i => {
+      if(i >= urls.length){ prefetchPending.delete(id); return; }
+      fetch(urls[i], { mode: 'cors' })
+        .then(response => (response.ok ? response.blob() : null))
+        .then(blob => {
+          if(blob && blob.size){
+            prefetchCache.set(id, blob);
+            while(prefetchCache.size > PREFETCH_LIMIT) prefetchCache.delete(prefetchCache.keys().next().value);
+            prefetchPending.delete(id);
+          } else tryUrl(i + 1);
+        })
+        .catch(() => tryUrl(i + 1));
+    };
+    tryUrl(0);
+  }
+  function nextVerseEl(el){
+    if(!el) return null;
+    let next = el.nextElementSibling;
+    while(next && !next.classList.contains('verse')) next = next.nextElementSibling;
+    if(!next){
+      const all = [...document.querySelectorAll('.verse')];
+      next = all[all.indexOf(el) + 1] || null;
+    }
+    return next && next.classList.contains('verse') ? next : null;
+  }
+
   const audio = new Audio();
   audio.preload = 'none';
   let curKey = null;        // "real:ayah" currently loaded
@@ -1088,15 +1129,19 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement, fetchParah:(n:num
       const p = audio.play();
       if(p && p.catch) p.catch(next);
     };
-    getOfflineAudio(real, ayah, reciter).then(blob => {
+    const playBlob = blob => {
       if(token !== loadToken) return;
-      if(blob){
-        if(offlineAudioUrl) URL.revokeObjectURL(offlineAudioUrl);
-        offlineAudioUrl = URL.createObjectURL(blob);
-        audio.onerror = () => tryNext();
-        audio.src = offlineAudioUrl; audio.load();
-        const playback = audio.play(); if(playback?.catch) playback.catch(tryNext);
-      } else tryNext();
+      if(offlineAudioUrl) URL.revokeObjectURL(offlineAudioUrl);
+      offlineAudioUrl = URL.createObjectURL(blob);
+      audio.onerror = () => tryNext();
+      audio.src = offlineAudioUrl; audio.load();
+      const playback = audio.play(); if(playback?.catch) playback.catch(tryNext);
+    };
+    const cached = cachedAudio('ar:' + reciter + ':' + key);
+    if(cached) playBlob(cached);
+    else getOfflineAudio(real, ayah, reciter).then(blob => {
+      if(token !== loadToken) return;
+      if(blob) playBlob(blob); else tryNext();
     }).catch(() => tryNext());
   }
   function advance(real, ayah){
@@ -1105,13 +1150,8 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement, fetchParah:(n:num
     if(!el){ stopAudio(); return; }
     /* a parah marker can sit between two verses, so step past anything that is
        not a verse rather than stopping the chain at a parah boundary */
-    let next = el.nextElementSibling;
-    while(next && !next.classList.contains('verse')) next = next.nextElementSibling;
-    if(!next){
-      const all = [...document.querySelectorAll('.verse')];
-      next = all[all.indexOf(el) + 1] || null;
-    }
-    if(next && next.classList.contains('verse')) loadAndPlay(+next.dataset.real, +next.dataset.ayah, {force:true});
+    const next = nextVerseEl(el);
+    if(next) loadAndPlay(+next.dataset.real, +next.dataset.ayah, {force:true});
     else stopAudio();
   }
   function playSurah(n){
@@ -1146,6 +1186,14 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement, fetchParah:(n:num
   }
 
   audio.addEventListener('play', () => { if(curVerse){ curState = 'playing'; setBtnState(curVerse, 'playing'); } document.dispatchEvent(new CustomEvent('quran:pro-player-update')); });
+  /* the verse is ready: warm the next one in the background, so tapping it
+     starts at once instead of waiting on a fresh request */
+  audio.addEventListener('canplay', () => {
+    const next = nextVerseEl(curVerse);
+    if(!next) return;
+    const nr = +next.dataset.real, na = +next.dataset.ayah;
+    prefetchAudio('ar:' + reciter + ':' + nr + ':' + na, audioUrls(nr, na));
+  });
   audio.addEventListener('pause', () => {
     if(curVerse && curState === 'playing' && !audio.ended){ curState = 'idle'; setBtnState(curVerse, 'idle'); }
     document.dispatchEvent(new CustomEvent('quran:pro-player-update'));
@@ -1316,6 +1364,7 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement, fetchParah:(n:num
   let urEndKey = null;
   let urToken = 0;               // invalidates stale playback callbacks
   let urLoadToken = 0;           // guards stale source-fallback chains
+  let urOfflineUrl = null;       // object URL for a prefetched Urdu MP3
   let urPauseSec = 2;            // silence between verses in continuous mode
   let urPauseTimer = null;       // setTimeout handle for the gap
   let urPauseTick = null;        // countdown interval
@@ -1359,6 +1408,7 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement, fetchParah:(n:num
     urLoadToken++;
     clearPauseTimer();
     try{ urAudio.pause(); urAudio.currentTime = 0; }catch(e){}
+    if(urOfflineUrl){ URL.revokeObjectURL(urOfflineUrl); urOfflineUrl = null; }
     if(urVerse){ resetUrVerse(urVerse); clearProgress(urVerse); }
     urVerse = null; urKey = null; urPlaying = false;
     if(!keepMode){ urAll = false; urAllSurah = null; urEndKey = null; }
@@ -1375,6 +1425,15 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement, fetchParah:(n:num
     const lbl = b.querySelector('span');
     if(lbl) lbl.textContent = 'روکیں';
     document.dispatchEvent(new CustomEvent('quran:pro-player-update'));
+  });
+  /* the verse is ready: warm the next Urdu MP3 in the background */
+  urAudio.addEventListener('canplay', () => {
+    const next = nextVerseEl(urVerse);
+    const nextBtn = next && next.querySelector('.ur-play-btn');
+    if(!nextBtn || !nextBtn.dataset.ur) return;
+    const parts = String(nextBtn.dataset.ur).split(':');
+    const nr = +parts[0], na = +parts[1] + 1;
+    prefetchAudio('ur:' + nextBtn.dataset.ur, urduUrls(nr, na));
   });
   urAudio.addEventListener('timeupdate', () => { if(urPlaying) setProgress(urVerse, urAudio); });
   urAudio.addEventListener('pause', () => document.dispatchEvent(new CustomEvent('quran:pro-player-update')));
@@ -1517,13 +1576,24 @@ export function mountReader(CORPUS: Corpus, root: HTMLElement, fetchParah:(n:num
         logAudioError('Urdu', urls[my], urAudio, urAudio.error);
         next(null);
       };
+      if(urOfflineUrl){ URL.revokeObjectURL(urOfflineUrl); urOfflineUrl = null; }
       urAudio.src = urls[my];
       urAudio.playbackRate = proSpeed;
       urAudio.load();
       const p = urAudio.play();
       if(p && p.catch) p.catch(next);
     };
-    tryNext();
+    const cached = cachedAudio('ur:' + key);
+    if(cached){
+      if(urOfflineUrl) URL.revokeObjectURL(urOfflineUrl);
+      urOfflineUrl = URL.createObjectURL(cached);
+      urAudio.onerror = () => tryNext();
+      urAudio.src = urOfflineUrl;
+      urAudio.playbackRate = proSpeed;
+      urAudio.load();
+      const playback = urAudio.play();
+      if(playback && playback.catch) playback.catch(tryNext);
+    } else tryNext();
   }
 
   function onScreen(el){
