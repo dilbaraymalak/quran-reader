@@ -371,6 +371,7 @@ export function mountProFeatures(api: FeatureApi): void {
     const paused = language.includes("paused");
     const label = language.replace(" paused", "");
     rootUi.querySelector<HTMLElement>("#proMiniStatus")!.textContent = label === "none" ? "Ready to listen" : `${label} · ${position.surah}:${position.ayah}`;
+    rootUi.querySelector<HTMLElement>("#proMiniPlayer")!.classList.toggle("is-idle", label === "none");
     const play = rootUi.querySelector<HTMLElement>(".pro-mini-play")!;
     play.textContent = !paused && label !== "none" ? "Ⅱ" : "▶";
     play.setAttribute("aria-label", !paused && label !== "none" ? "Pause audio" : "Play audio");
