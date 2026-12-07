@@ -143,6 +143,7 @@ html[data-quran-font="naskh"] .v-arabic { font-family: 'Noto Naskh Arabic', 'Ami
 .pro-result small { color: var(--muted); font: .7rem 'Inter', sans-serif; }
 .pro-result em { color: var(--gold); font: normal .72rem 'Inter', sans-serif; }
 
+.pro-mini-player.is-idle { display: none; }
 .pro-mini-player { position: fixed; z-index: 9000; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(590px, calc(100% - 26px)); display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 14px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--gold) 60%, transparent); border-radius: 17px; color: var(--ink); background: linear-gradient(145deg, color-mix(in srgb, var(--paper) 96%, var(--gold) 4%), #08251e); box-shadow: 0 12px 42px rgba(0,0,0,.42), inset 0 1px rgba(255,255,255,.08); }
 .pro-mini-title { display: grid; grid-template-columns: 8px 1fr; align-items: center; column-gap: 8px; min-width: 0; }
 .pro-mini-title > span:nth-child(2) { overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; font: 600 .75rem 'Inter', sans-serif; }
