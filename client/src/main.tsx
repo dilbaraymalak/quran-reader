@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import ReactDOM from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Analytics } from "@vercel/analytics/react";
 import { trpc, makeTrpcClient } from "./_core/trpc";
 import { AuthProvider } from "./_core/useAuth";
 import { ErrorBoundary } from "./_core/ErrorBoundary";
@@ -32,5 +33,6 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     <ErrorBoundary>
       <Root />
     </ErrorBoundary>
+    <Analytics />
   </React.StrictMode>,
 );
