@@ -48,6 +48,7 @@ export default defineConfig({
       ".preview.teamily.run",
       ".preview.chainopera.run",
       ".proxy.daytona.works",
+      ".v0.build",
     ],
     // fs.allow — the default is the workspace root, i.e. the WHOLE app tree, so
     // `/@fs/<app>/server/routers.ts` hands the server source (auth wiring, tRPC
