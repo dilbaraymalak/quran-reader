@@ -62,7 +62,7 @@ html[data-theme="dark"]{
   --shadow-lg:0 2px 4px rgba(0,0,0,.35),0 24px 60px -24px rgba(0,0,0,.75);
 }
 *{box-sizing:border-box;margin:0;padding:0}
-html{scroll-behavior:auto;scroll-padding-top:96px}
+html{scroll-behavior:auto;scroll-padding-top:calc(var(--top-h,67px) + 29px)}
 #quran-reader-root{
   background:var(--cream);
   color:var(--ink);
@@ -291,7 +291,7 @@ header.top{
 
 /* ============ SIDEBAR ============ */
 aside.sidebar{
-  position:sticky;top:67px;height:calc(100vh - 67px);overflow-y:auto;
+  position:sticky;top:var(--top-h,67px);height:calc(100vh - var(--top-h,67px));overflow-y:auto;
   border-inline-end:1px solid var(--line);
   padding:22px 14px 40px 22px;
   scrollbar-width:thin;scrollbar-color:var(--line-2) transparent;

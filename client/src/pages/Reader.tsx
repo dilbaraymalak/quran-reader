@@ -148,6 +148,23 @@ export default function Reader() {
     return installLocalStorageHook(() => pushRef.current());
   }, []);
 
+  // The header wraps to a second row when the install/account chips don't fit,
+  // so sticky offsets below it must follow its real height.
+  useEffect(() => {
+    if (status !== "ready") return;
+    const header = mountRef.current?.querySelector<HTMLElement>("header.top");
+    if (!header) return;
+    const rootStyle = document.documentElement.style;
+    const observer = new ResizeObserver(() => {
+      rootStyle.setProperty("--top-h", `${Math.ceil(header.getBoundingClientRect().height)}px`);
+    });
+    observer.observe(header);
+    return () => {
+      observer.disconnect();
+      rootStyle.removeProperty("--top-h");
+    };
+  }, [status]);
+
   return (
     <div className="reader-shell">
       <div ref={mountRef} id="quran-reader-root" />
