@@ -45,6 +45,8 @@ const BYPASS = [
   "/src/",
   "/node_modules/",
   "/__vite",
+  // Vercel Web Analytics script and beacons: must reach Vercel's edge fresh.
+  "/_vercel/",
 ];
 
 function isBypassed(url) {
