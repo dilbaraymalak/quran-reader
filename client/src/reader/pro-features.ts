@@ -52,8 +52,9 @@ const readPrefs = (): FeaturePrefs => {
 const safe = (value: string) => value.replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]!));
 
 export function mountProFeatures(api: FeatureApi): void {
-  const root = document.querySelector<HTMLElement>("#quran-reader-root");
-  if (!root) return;
+  const mountedRoot = document.querySelector<HTMLElement>("#quran-reader-root");
+  if (!mountedRoot) return;
+  const root: HTMLElement = mountedRoot;
   let prefs = readPrefs();
   let screen = "";
   let searchRows: Array<{ title: string; detail: string; surah: number; ayah: number }> = [];

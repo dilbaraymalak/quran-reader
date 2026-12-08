@@ -52,13 +52,13 @@ describe("user-supplied configuration and secrets", () => {
     const env = await loadEnv();
     // 报错是整条链路的最后一环,也是用户唯一会看到的那一环 —— agent 读不到
     // 值也填不了值,所以这句话必须说清楚去哪填。
-    expect(() => env.config("SUPPORT_EMAIL")).toThrow(/Settings/);
+    expect(() => env.config("SUPPORT_EMAIL")).toThrow(/Web Admin → Secrets/);
     expect(() => env.config("SUPPORT_EMAIL")).toThrow(/SUPPORT_EMAIL/);
   });
 
   it("throws for a missing secret — no fallback parameter exists", async () => {
     const env = await loadEnv();
-    expect(() => env.secret("STRIPE_SECRET_KEY")).toThrow(/Settings/);
+    expect(() => env.secret("STRIPE_SECRET_KEY")).toThrow(/Web Admin → Secrets/);
   });
 
   it("names the SCOPE the value is missing from, dev and prod alike", async () => {
